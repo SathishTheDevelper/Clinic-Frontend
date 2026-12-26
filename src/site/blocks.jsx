@@ -1,5 +1,5 @@
 import { ArrowRight, ArrowUpRight, Clock, Star, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { drName, initials, money } from '../lib/format';
 import { useFetch } from '../lib/useFetch';
@@ -9,7 +9,9 @@ import { CompassHero } from './Compass';
 import { LayersHero } from './Layers';
 import { SilkHero } from './Silk';
 import { CompassMark } from './CompassMark';
+import { GrainArt } from './GrainArt';
 import { anchor, best, group } from './groups';
+import { serviceKey, services } from './services';
 import { AREA } from './themes';
 import { Btn, Empty, H2, Text, Wrap, useSite } from './ui';
 
@@ -23,14 +25,23 @@ const LONG = 24;
 const Groups = ({ l, kind }) => <ul className={`grid grid-cols-1 gap-x-10 gap-y-12 ${group(l).length > 1 ? 'md:grid-cols-2 lg:grid-cols-3' : ''}`}>{group(l).map(([name, items]) => <li key={name} className="flex flex-col border-t-2 border-(--a) pt-5"><h3 className="flex items-baseline justify-between gap-3 font-(family-name:--font-head) text-2xl font-bold tracking-tight text-(--head)">{name}<span className="num text-lg font-medium text-(--muted)">{items.length}</span></h3><ul className={`mt-3 ${group(l).length > 1 ? '' : 'gap-x-10 sm:columns-2 lg:columns-3'}`}>{best(items, group(l).length > 1 ? 7 : 12).map((t) => <li key={t._id}><Link to={`/treatments/${t.slug}`} className="block py-1.5 text-[17px] text-(--body) hover:text-(--a-ink) hover:underline">{t.name}</Link></li>)}</ul><Link to={`${more[kind]}#${anchor(name)}`} className="mt-4 inline-flex items-center gap-1.5 font-semibold text-(--a-ink) hover:underline">See all {items.length}<ArrowRight size={17} /></Link></li>)}</ul>;
 /* Lists used by blocks and by their own pages */
 export function TreatmentList({ kind, limit }) {
-  const { theme } = useSite(); const { data } = useFetch('/public/treatments'); const [sp, setSp] = useSearchParams(); const [q, setQ] = useState(''); const { hash } = useLocation(); const area = !limit && AREA[sp.get('area')] ? sp.get('area') : '';
+  const { theme } = useSite(); const { data } = useFetch('/public/treatments'); const [sp, setSp] = useSearchParams(); const [q, setQ] = useState(''); const { hash } = useLocation(); const area = !limit && AREA[sp.get('area')] ? sp.get('area') : ''; const plates = theme === 'compass' && !limit;
   useEffect(() => { if (data && hash && !limit) document.getElementById(hash.slice(1))?.scrollIntoView(); }, [data, hash, limit]);
   if (!data) return <div className="h-60" />; const all = data.filter((t) => (area ? t.areas.includes(area) : !kind || t.kind === kind)); if (!all.length) return <Empty>Treatments will be listed here soon.</Empty>; const View = theme === 'glow' ? Cards : Rows;
   if (limit) return all.length > LONG ? <Groups l={all} kind={kind} /> : <View l={all.slice(0, limit)} />; if (all.length <= LONG && !area) return <View l={all} />;
+  if (plates && !area) return <ServiceList all={all} pick={sp.get('service')} setPick={(k) => setSp(k ? { service: k } : {}, { preventScrollReset: true })} q={q} setQ={setQ} />;
   const l = all.filter((t) => t.name.toLowerCase().includes(q.trim().toLowerCase())); const g = group(l);
   return <div><div className="flex flex-wrap items-center gap-3"><input type="search" aria-label="Search treatments" placeholder="Search treatments" value={q} onChange={(e) => setQ(e.target.value)} className={`${field} mt-0! max-w-sm`} />{area && <button type="button" onClick={() => setSp({})} className="inline-flex min-h-12 items-center gap-2 rounded-(--rb) bg-(--a-tint) px-4 font-semibold text-(--ink)">{AREA[area]}<X size={17} aria-label="Show all areas" /></button>}<span className="text-(--muted)">{l.length} treatments</span></div>
     {!area && !q && g.length > 1 && <nav aria-label="Groups" className="mt-5 flex flex-wrap gap-x-6 gap-y-2">{g.map(([n]) => <a key={n} href={`#${anchor(n)}`} className="font-semibold text-(--a-ink) underline underline-offset-4">{n}</a>)}</nav>}
     {l.length ? g.map(([n, items]) => <section key={n} id={anchor(n)} className="scroll-mt-24 pt-12"><h2 className="mb-4 font-(family-name:--font-head) text-3xl font-bold tracking-tight text-(--head)">{n}</h2><Names l={items} /></section>) : <div className="mt-8"><Empty>No treatment has that name. Try a shorter word.</Empty></div>}</div>;
+}
+/** The full list in the Compass design: a gold picture for each service. Choosing one shows only its treatments. */
+function ServiceList({ all, pick, setPick, q, setQ }) {
+  const list = services(all); const one = list.find((s) => s.key === pick); const w = q.trim().toLowerCase(); const from = one && !w ? one.items : all; const shown = w ? services(from.filter((t) => t.name.toLowerCase().includes(w) || serviceKey(t).startsWith(w))) : one ? [one] : list; const total = shown.reduce((n, s) => n + s.items.length, 0); const top = useRef(null);
+  const choose = (k) => { setQ(''); setPick(k === pick ? '' : k); requestAnimationFrame(() => top.current?.scrollIntoView({ block: 'start' })); };
+  return <div>{list.length > 1 && <ul className="mb-12 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">{list.map((s) => { const on = s.key === pick; return <li key={s.key}><button type="button" aria-pressed={on} onClick={() => choose(s.key)} className={`group flex h-full w-full flex-col rounded-(--r) bg-(--p) p-4 text-left text-(--on-p) transition duration-300 sm:p-5 ${on ? 'ring-4 ring-(--a)' : 'ring-0 hover:ring-2 hover:ring-(--a)'}`}><GrainArt shape={s.key} className="aspect-[5/4] w-full text-(--a)" /><span className="mt-4 flex flex-1 items-start justify-between gap-3 font-(family-name:--font-head) text-[17px] leading-snug sm:text-xl">{s.name}<span className="num font-(family-name:--font-body) text-base opacity-75">{s.items.length}</span></span></button></li>; })}</ul>}
+    <div ref={top} className="flex scroll-mt-28 flex-wrap items-center gap-3"><input type="search" aria-label="Search treatments" placeholder="Search treatments" value={q} onChange={(e) => setQ(e.target.value)} className={`${field} mt-0! max-w-sm`} />{one && !w && list.length > 1 && <button type="button" onClick={() => setPick('')} className="inline-flex min-h-12 items-center gap-2 rounded-(--rb) bg-(--a-tint) px-4 font-semibold text-(--ink)">{one.name}<X size={17} aria-label="Show all services" /></button>}<span role="status" className="text-(--muted)">{total} treatments</span></div>
+    {total ? shown.map((s) => <section key={s.key} id={s.key} className="scroll-mt-28 pt-14"><div className="io flex items-end gap-6 border-b-2 border-(--a) pb-4"><div className="flex-1"><h2 className="font-(family-name:--font-head) text-[clamp(1.6rem,3vw,2.4rem)] leading-tight tracking-[-0.02em] text-(--head)">{s.name}</h2><p className="mt-1.5 text-[17px] text-(--body)">{s.text}</p></div></div><Names l={[...s.items].sort((a, b) => Boolean(b.description) - Boolean(a.description))} /></section>) : <div className="mt-8"><Empty>No treatment has that name. Try a shorter word.</Empty></div>}</div>;
 }
 /** A photo smaller than 400 pixels would look blurred across the whole card, so it is shown near its real size beside the details. */
 function DoctorCard({ d, s, one }) {

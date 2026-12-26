@@ -23,10 +23,11 @@ function build() {
   return out;
 }
 let mesh;
+export const faceMesh = () => (mesh ||= build());
 export function FaceMap({ area, onPick, still, className = '' }) {
   const ref = useRef(null); const now = useRef({ area }); const pick = useRef(onPick); useEffect(() => { now.current.area = area; now.current.redraw?.(); pick.current = onPick; }, [area, onPick]);
   useEffect(() => {
-    mesh ||= build(); const cv = ref.current; const cx = cv.getContext('2d'); const S = now.current; const calm = still || window.matchMedia('(prefers-reduced-motion: reduce)').matches; let raf = 0; let seen = true; let W = 0; let H = 0; const aim = { x: 0, y: 0, on: false }; let yaw = -0.32; let pitch = 0.1; const glow = {}; const LV = 9; const t0 = performance.now(); let hover = null;
+    faceMesh(); const cv = ref.current; const cx = cv.getContext('2d'); const S = now.current; const calm = still || window.matchMedia('(prefers-reduced-motion: reduce)').matches; let raf = 0; let seen = true; let W = 0; let H = 0; const aim = { x: 0, y: 0, on: false }; let yaw = -0.32; let pitch = 0.1; const glow = {}; const LV = 9; const t0 = performance.now(); let hover = null;
     const css = getComputedStyle(cv); const line = css.getPropertyValue('--face').trim() || '#f4c9ba'; const hot = css.getPropertyValue('--face-hot').trim() || '#ffffff'; let scr = [];
     const draw = (t) => {
       const s = (t - t0) / 1000; const ty = aim.on ? aim.x * 0.5 : Math.sin(s * 0.42 - 0.8) * 0.42; const tp = aim.on ? aim.y * 0.18 + 0.08 : 0.1 + Math.sin(s * 0.3) * 0.04; if (!calm) { yaw += (ty - yaw) * 0.05; pitch += (tp - pitch) * 0.05; }
