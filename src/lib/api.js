@@ -2,7 +2,9 @@ import axios from 'axios';
 
 export const ROOT = (import.meta.env.VITE_ROOT_DOMAIN || 'localhost').toLowerCase();
 const host = window.location.hostname.toLowerCase();
-export const SCOPE = host === ROOT || host === `www.${ROOT}` ? 'root' : host === `admin.${ROOT}` ? 'platform' : 'clinic';
+const hostScope = host === ROOT || host === `www.${ROOT}` ? 'root' : host === `admin.${ROOT}` ? 'platform' : 'clinic';
+// Free hosts give one address, so /admin on the main site opens the Super Admin panel.
+export const SCOPE = hostScope === 'root' && window.location.pathname.startsWith('/admin') ? 'platform' : hostScope;
 export const clinicUrl = (slug, path = '') => `${window.location.protocol}//${slug}.${ROOT}${window.location.port ? `:${window.location.port}` : ''}${path}`;
 
 const base = `${import.meta.env.VITE_API_URL || ''}/api/v1`;
