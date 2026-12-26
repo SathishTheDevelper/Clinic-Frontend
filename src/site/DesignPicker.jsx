@@ -1,0 +1,8 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { flushSync } from 'react-dom';
+
+/** Number buttons that let a visitor look at every design. The Super Admin turns this on for one clinic at a time. */
+export function DesignPicker({ designs, now, onPick }) {
+  const at = designs.findIndex((d) => d.key === now); const go = (i) => { const d = designs[(i + designs.length) % designs.length]; const run = () => { onPick(d.key); window.scrollTo({ top: 0, behavior: 'instant' }); }; if (document.startViewTransition && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(() => flushSync(run)); else run(); }; const arrow = 'grid h-11 w-9 shrink-0 place-items-center rounded-full hover:bg-white/15';
+  return <div role="group" aria-label="Website designs" className="fixed bottom-3 left-1/2 z-40 flex max-w-[calc(100vw-16px)] -translate-x-1/2 items-center rounded-full bg-[#111318] px-1.5 py-1 text-white shadow-[0_10px_34px_-8px_rgb(0_0_0/.55)]"><button type="button" aria-label="Design before" onClick={() => go(at - 1)} className={arrow}><ChevronLeft size={19} /></button>{designs.map((d, i) => <button key={d.key} type="button" aria-pressed={i === at} aria-label={`Design ${i + 1}: ${d.name}`} title={d.name} onClick={() => go(i)} className={`num h-11 shrink-0 rounded-full text-[15px] font-semibold transition-all ${i === at ? 'bg-white px-3.5 text-[#111318] sm:px-4' : 'w-8 hover:bg-white/15 sm:w-10'}`}>{i + 1}{i === at && <span className="max-sm:hidden"> {d.name}</span>}</button>)}<button type="button" aria-label="Next design" onClick={() => go(at + 1)} className={arrow}><ChevronRight size={19} /></button></div>;
+}

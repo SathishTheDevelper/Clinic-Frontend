@@ -1,0 +1,34 @@
+import { ACESFilmicToneMapping, BoxGeometry, CatmullRomCurve3, Color, DirectionalLight, Group, InstancedMesh, Matrix4, Mesh, MeshPhysicalMaterial, PMREMGenerator, PerspectiveCamera, Quaternion, Scene, SphereGeometry, TubeGeometry, Vector3, WebGLRenderer } from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { clamp, smooth } from './useStage';
+
+const W = 2.5; const D = 1.9; const FOV = 24; const DIST = 11;
+/* Borders between the layers, from the outside of the skin down. */
+const top = (x, z) => 0.92 + 0.045 * Math.sin(x * 3.1 + 0.6) * Math.cos(z * 2.7) + 0.022 * Math.sin(x * 9 + z * 5); const under = (x, z) => top(x, z) - 0.1; const wave = (x, z) => 0.5 + 0.075 * Math.sin(x * 11 + Math.sin(z * 4)) * Math.cos(z * 9) + 0.03 * Math.sin(x * 4); const deep = (x, z) => -0.42 + 0.075 * Math.sin(x * 4.2 + 1) * Math.cos(z * 3.4); const low = () => -1.1;
+const slab = (hi, lo) => { const g = new BoxGeometry(W, 1, D, 90, 6, 70); const p = g.attributes.position; for (let i = 0; i < p.count; i += 1) { const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)]; const a = lo(x, z); p.setY(i, a + (hi(x, z) - a) * (y + 0.5)); } g.computeVertexNormals(); return g; };
+const rand = (() => { let s = 7; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; })();
+
+/** A block of skin, drawn from maths, that opens into its layers. */
+export function createSkin(canvas) {
+  const gl = new WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' }); gl.toneMapping = ACESFilmicToneMapping; gl.toneMappingExposure = 0.95; const scene = new Scene(); const cam = new PerspectiveCamera(FOV, 1, 0.1, 50); cam.position.z = DIST; const pm = new PMREMGenerator(gl); const env = pm.fromScene(new RoomEnvironment(), 0.05); scene.environment = env.texture; scene.environmentIntensity = 0.42; const sun = new DirectionalLight('#fff1e6', 2.3); sun.position.set(-3, 6, 6); const rim = new DirectionalLight('#b9c4ff', 1.5); rim.position.set(6, 1, -3); scene.add(sun, rim);
+  const mat = (color, o = {}) => new MeshPhysicalMaterial({ color, roughness: 0.42, clearcoat: 0.55, clearcoatRoughness: 0.3, sheen: 0.12, sheenColor: new Color('#ffd9cf'), ...o }); const root = new Group(); scene.add(root); const mats = [mat('#f6c3a2', { roughness: 0.5 }), mat('#ec8f7c'), mat('#d9566a'), mat('#f0b03c', { roughness: 0.3 })]; const layers = [[top, under], [under, wave], [wave, deep], [deep, low]].map(([a, b], i) => { const g = new Group(); g.add(new Mesh(slab(a, b), mats[i])); root.add(g); return g; });
+  // Fat cells: round drops packed on the sides of the lowest layer.
+  const cells = new InstancedMesh(new SphereGeometry(1, 22, 16), mat('#ffc757', { roughness: 0.22, clearcoat: 1 }), 210); const m = new Matrix4(); const q = new Quaternion(); for (let i = 0; i < 210; i += 1) { const r = 0.085 + rand() * 0.06; const side = i % 4; const u = rand() - 0.5; const x = side < 2 ? u * (W - 0.2) : (side === 2 ? 1 : -1) * (W / 2 - 0.02); const z = side < 2 ? (side ? -1 : 1) * (D / 2 - 0.02) : u * (D - 0.2); const y = low() + 0.1 + rand() * (deep(x, z) - low() - 0.24); m.compose(new Vector3(x, y, z), q, new Vector3(r, r * 0.92, r)); cells.setMatrixAt(i, m); } layers[3].add(cells);
+  // Blood vessels run along the faces of the dermis.
+  const tube = (pts, r, material, parent) => { const o = new Mesh(new TubeGeometry(new CatmullRomCurve3(pts.map((v) => new Vector3(...v))), 90, r, 10), material); parent.add(o); return o; }; const red = mat('#b3122f', { roughness: 0.2, clearcoat: 1 }); const blue = mat('#4557c9', { roughness: 0.2, clearcoat: 1 }); const F = D / 2 + 0.008; const S = W / 2 + 0.008; const run = (y0, k) => Array.from({ length: 12 }, (_x, i) => [-W / 2 + (W * i) / 11, y0 + Math.sin(i * 1.3 + k) * 0.05, F]); tube(run(-0.22, 0), 0.034, red, layers[2]); tube(run(-0.08, 2), 0.03, blue, layers[2]); tube(run(-0.22, 1).map(([x, y]) => [S, y, (x * D) / W]), 0.034, red, layers[2]); tube(run(-0.08, 3).map(([x, y]) => [S, y, (x * D) / W]), 0.03, blue, layers[2]);
+  for (const x of [-0.95, -0.42, 0.18, 0.72, 1.05]) { tube([[x, -0.2, F], [x + 0.05, 0.05, F], [x + 0.02, 0.28, F], [x + 0.09, 0.4, F]], 0.013, red, layers[2]); tube([[x + 0.12, -0.07, F], [x + 0.13, 0.1, F], [x + 0.15, 0.3, F], [x + 0.09, 0.4, F]], 0.012, blue, layers[2]); }
+  // Hairs grow from a bulb deep in the dermis. Each has a part in the block and a part above it.
+  const dark = mat('#3a2030', { roughness: 0.35 }); const bulb = mat('#f7a9a0', { roughness: 0.3 }); for (const [x, z] of [[-0.78, 0.5], [-0.15, 0.86], [0.55, 0.62], [0.95, 0.12], [-0.4, -0.2], [0.3, -0.45], [-0.95, -0.35]]) { const y = top(x, z); const face = z > 0.8; const zz = face ? F - 0.01 : z; tube([[x, y - 0.12, zz], [x + 0.04, y + 0.25, zz], [x + 0.17, y + 0.6, zz], [x + 0.4, y + 0.88, zz]], 0.021, dark, layers[0]); tube([[x - 0.09, -0.24, zz], [x - 0.05, 0.1, zz], [x, wave(x, z) + 0.02, zz]], 0.05, bulb, layers[2]); tube([[x - 0.09, -0.24, zz], [x - 0.05, 0.1, zz], [x, y - 0.5, zz], [x, y - 0.12, zz]], 0.021, dark, layers[1]); const b = new Mesh(new SphereGeometry(0.088, 24, 18), bulb); b.position.set(x - 0.09, -0.26, zz); b.scale.y = 1.25; layers[2].add(b); }
+
+  let W0 = 1; let H0 = 1; const lift = [0, 0, 0, 0]; const out = [0, 0, 0, 0]; const born = performance.now();
+  return {
+    resize(w, h) { W0 = w; H0 = h; gl.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); gl.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); },
+    draw({ x, y, size, open, turn, step, dt, calm, pointer }) {
+      const t = calm ? 0 : (performance.now() - born) / 1000; const intro = calm ? 1 : 1 - (1 - clamp(t / 1.6)) ** 4; const u = (2 * DIST * Math.tan((FOV * Math.PI) / 360)) / H0; const s = (size / 3.7) * u * (0.6 + 0.4 * intro) * (1 - 0.32 * smooth(open)); const k = smooth(open); root.position.set((x - W0 / 2) * u, (H0 / 2 - y) * u - s * 0.12 * k, 0); root.scale.setScalar(s); root.rotation.set(0.42 + pointer.y * 0.1 - k * 0.08, -0.6 + turn + pointer.x * 0.2 + Math.sin(t * 0.4) * 0.06 + (1 - intro) * 2.2, 0); const f = calm ? 1 : 1 - Math.exp(-6 * dt);
+      layers.forEach((g, i) => { const on = step === i; lift[i] += ((step < 0 ? 0 : on ? 1 : 0) - lift[i]) * f; const gap = (1.5 - i) * 0.42 * k; const breathe = Math.sin(t * 0.9 + i * 0.8) * 0.018 * (1 + k); g.position.y = gap + breathe; out[i] = lift[i]; g.position.z = lift[i] * 0.2; g.scale.setScalar(1 + lift[i] * 0.1); const dim = step >= 0 ? 1 - (1 - lift[i]) * 0.3 * k : 1; mats[i].envMapIntensity = dim; mats[i].color.setHSL(...base[i]).multiplyScalar(dim); });
+      gl.render(scene, cam);
+    },
+    dispose() { scene.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); env.dispose(); pm.dispose(); gl.dispose(); },
+  };
+}
+const base = ['#f6c3a2', '#ec8f7c', '#d9566a', '#f0b03c'].map((c) => { const h = {}; new Color(c).getHSL(h); return [h.h, h.s, h.l]; });

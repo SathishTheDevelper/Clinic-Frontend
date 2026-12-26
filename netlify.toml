@@ -1,0 +1,16 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+# Keep the browser on the Netlify address. Netlify forwards API calls to Render.
+[[redirects]]
+  from = "/api/*"
+  to = "https://clinic-backend-p743.onrender.com/api/:splat"
+  status = 200
+  force = true
+
+# React routes
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

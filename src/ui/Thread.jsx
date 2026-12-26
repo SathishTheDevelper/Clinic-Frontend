@@ -1,0 +1,2 @@
+import { dateTime } from '../lib/format';
+export function Thread({ t, me }) { return <ol className="space-y-3">{t.messages.map((m, i) => <li key={i} className={`max-w-[88%] rounded-2xl px-4 py-3 ${m.from === me ? 'ml-auto bg-navy text-white' : 'bg-canvas'}`}><p className="whitespace-pre-wrap">{m.text}</p><p className={`mt-1 text-xs ${m.from === me ? 'text-white/70' : 'text-muted'}`}>{m.name}, {dateTime(m.at)}</p></li>)}</ol>; }

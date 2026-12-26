@@ -1,0 +1,1 @@
+var e=[`Trial`,`Active`,`Past Due`,`Expired`,`Cancelled`],t={type:`remote`,url:`/superadmin/clinics`,option:e=>`${e.name} (${e.slug})`,placeholder:`Search clinic`};export{t as n,e as t};

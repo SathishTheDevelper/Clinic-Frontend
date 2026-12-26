@@ -1,0 +1,5 @@
+const at = (r, d) => { const a = (d * Math.PI) / 180; return `${(r * Math.cos(a)).toFixed(3)} ${(-r * Math.sin(a)).toFixed(3)}`; }; const arc = (r, a, b) => `M${at(r, a)}A${r} ${r} 0 ${b - a > 180 ? 1 : 0} 0 ${at(r, b)}`; const bar = (d, a, b) => `M${at(a, d)}L${at(b, d)}`;
+/** The same compass as a flat line drawing. */
+export function CompassMark({ className = '', needle = true, children }) {
+  return <svg viewBox="-1.3 -1.3 2.6 2.6" aria-hidden="true" className={className} fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"><path strokeWidth=".056" d={[arc(1, 48, 327), bar(90, 0.66, 1), bar(180, 0.68, 1.17), bar(270, 0.66, 1.16), arc(0.85, 52, 84), arc(0.85, 96, 174), arc(0.85, 187, 232), arc(0.85, 240, 263), arc(0.85, 277, 318), bar(135, 0.7, 0.84)].join('')} /><circle cy="-1.13" r=".122" strokeWidth=".056" />{needle && <g transform="rotate(-45)" strokeWidth=".026"><path d="M-.7 0C-.35-.2.35-.2.7 0C.35.2-.35.2-.7 0Z" /><path d="M.1 0C.3-.12.5-.09.7 0C.5.09.3.12.1 0Z" fill="currentColor" /><path d="M-.7 0H-.1" /><circle r=".1" /></g>}{children}</svg>;
+}
