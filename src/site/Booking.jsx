@@ -1,14 +1,14 @@
 import { CalendarCheck, Check } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { api } from '../lib/api';
+import { api, siteHref } from '../lib/api';
 import { dayjs, drName, time } from '../lib/format';
 import { useFetch } from '../lib/useFetch';
 import { Btn, Empty, Spinner, Wrap, useSite, useTitle } from './ui';
 
 export const field = 'mt-1.5 w-full min-h-12 rounded-xl border border-(--edge) bg-(--surface) px-4 text-[16px] text-(--ink) outline-none transition focus:border-(--a) focus:ring-3 focus:ring-(--a)/25';
 export function Field({ label, error, need, area, ...p }) { const T = area ? 'textarea' : 'input'; return <label className="block text-sm font-semibold text-(--ink)">{label}{need && <span className="text-(--err)"> *</span>}<T className={`${field} ${area ? 'py-3' : ''}`} aria-invalid={Boolean(error)} {...p} />{error && <span role="alert" className="mt-1 block font-medium text-(--err)">{error}</span>}</label>; }
-export function Consent({ value, onChange }) { return <label className="flex items-start gap-3 text-sm text-(--body)"><input type="checkbox" className="mt-0.5 size-5 accent-(--a-ink)" checked={value} onChange={(e) => onChange(e.target.checked)} /><span>I agree that the clinic may store and use these details to contact me and give care, as written in the <a className="font-semibold text-(--a-ink) underline" href="/privacy-policy" target="_blank" rel="noreferrer">privacy policy</a>.</span></label>; }
+export function Consent({ value, onChange }) { return <label className="flex items-start gap-3 text-sm text-(--body)"><input type="checkbox" className="mt-0.5 size-5 accent-(--a-ink)" checked={value} onChange={(e) => onChange(e.target.checked)} /><span>I agree that the clinic may store and use these details to contact me and give care, as written in the <a className="font-semibold text-(--a-ink) underline" href={siteHref('/privacy-policy')} target="_blank" rel="noreferrer">privacy policy</a>.</span></label>; }
 
 /** First free times of a doctor, looking up to seven days ahead. */
 export function QuickBook() {

@@ -2,10 +2,23 @@ import axios from 'axios';
 
 export const ROOT = (import.meta.env.VITE_ROOT_DOMAIN || 'localhost').toLowerCase();
 const host = window.location.hostname.toLowerCase();
-const hostScope = host === ROOT || host === `www.${ROOT}` ? 'root' : host === `admin.${ROOT}` ? 'platform' : 'clinic';
+const RESERVED = new Set(['www', 'admin', 'api', 'app', 'mail', 'smtp', 'ftp', 'ns1', 'ns2', 'static', 'cdn', 'assets', 'support', 'help', 'status', 'blog', 'billing', 'dev', 'staging', 'test', 'clinicos', 'root', 'autodiscover']);
+// Free hosts certify only the main address, so clinics open as /clinic-name on that same address.
+export const PATH_CLINICS = /\.(onrender\.com|netlify\.app|vercel\.app)$/.test(ROOT);
+const onRoot = host === ROOT || host === `www.${ROOT}`;
+const firstPath = window.location.pathname.split('/').filter(Boolean)[0] || '';
+export const CLINIC_SLUG = PATH_CLINICS && onRoot && firstPath && !RESERVED.has(firstPath) ? firstPath : (!onRoot && host !== `admin.${ROOT}` && host.endsWith(`.${ROOT}`) ? host.slice(0, -(ROOT.length + 1)) : '');
+const hostScope = onRoot ? 'root' : host === `admin.${ROOT}` ? 'platform' : 'clinic';
 // Free hosts give one address, so /admin on the main site opens the Super Admin panel.
-export const SCOPE = hostScope === 'root' && window.location.pathname.startsWith('/admin') ? 'platform' : hostScope;
-export const clinicUrl = (slug, path = '') => `${window.location.protocol}//${slug}.${ROOT}${window.location.port ? `:${window.location.port}` : ''}${path}`;
+export const SCOPE = PATH_CLINICS && onRoot
+  ? (window.location.pathname === '/admin' || window.location.pathname.startsWith('/admin/') ? 'platform' : CLINIC_SLUG ? 'clinic' : 'root')
+  : (hostScope === 'root' && window.location.pathname.startsWith('/admin') ? 'platform' : hostScope);
+export const clinicUrl = (slug, path = '') => {
+  const port = window.location.port ? `:${window.location.port}` : '';
+  if (PATH_CLINICS) return `${window.location.protocol}//${ROOT}${port}/${slug}${path}`;
+  return `${window.location.protocol}//${slug}.${ROOT}${port}${path}`;
+};
+export const siteHref = (path = '/') => (PATH_CLINICS && CLINIC_SLUG ? `/${CLINIC_SLUG}${path === '/' ? '' : path}` : path);
 
 const base = `${import.meta.env.VITE_API_URL || ''}/api/v1`;
 export const http = axios.create({ baseURL: base, withCredentials: true, timeout: 30000 });
@@ -13,10 +26,10 @@ let token = null; let refreshing = null; let onSignedOut = () => {};
 export const setToken = (t) => { token = t; };
 export const whenSignedOut = (fn) => { onSignedOut = fn; };
 
-http.interceptors.request.use((c) => { if (token) c.headers.Authorization = `Bearer ${token}`; return c; });
+http.interceptors.request.use((c) => { if (token) c.headers.Authorization = `Bearer ${token}`; if (CLINIC_SLUG) c.headers['X-Clinic-Slug'] = CLINIC_SLUG; return c; });
 /** The access token lives only in memory. A secure cookie gets a new one; many requests share one refresh. */
 export function refresh() {
-  refreshing ||= axios.post(`${base}/auth/refresh`, null, { withCredentials: true }).then((r) => { token = r.data.data.accessToken; return r.data.data; }).finally(() => { refreshing = null; });
+  refreshing ||= axios.post(`${base}/auth/refresh`, null, { withCredentials: true, headers: CLINIC_SLUG ? { 'X-Clinic-Slug': CLINIC_SLUG } : {} }).then((r) => { token = r.data.data.accessToken; return r.data.data; }).finally(() => { refreshing = null; });
   return refreshing;
 }
 export class ApiError extends Error { constructor(message, status, code, details) { super(message); this.status = status; this.code = code; this.details = details; } }
