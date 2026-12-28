@@ -1,0 +1,108 @@
+/* Ant Design sits below our own classes, so a Tailwind class always wins over it. */
+@layer theme, base, antd, components, utilities;
+@import "@fontsource-variable/plus-jakarta-sans";
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+  --color-navy: #033956; --color-navy-deep: #022a40; --color-navy-soft: #e6eef3;
+  --color-teal: #16a6a0; --color-teal-ink: #0a736f; --color-teal-soft: #e2f4f3;
+  --color-canvas: #f3f6f8; --color-line: #e1e8ed; --color-ink: #14242f; --color-muted: #566874;
+  --shadow-card: 0 1px 2px rgb(3 57 86 / .05), 0 4px 16px -8px rgb(3 57 86 / .10);
+  --shadow-lift: 0 2px 4px rgb(3 57 86 / .06), 0 14px 32px -14px rgb(3 57 86 / .22);
+}
+@layer base {
+  :root { --ink: #14242f; --body: #3d4f5b; --muted: #51636f; --line: #dbe4ea; --edge: #c4d0d8; --err: #b5362a; --surface: #fff; --bar: 72px; --logo: 44px; --r: 24px; --rb: 999px; --font-head: var(--font-sans); --font-body: var(--font-sans); }
+  html { scroll-behavior: smooth; } body { background: var(--color-canvas); color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { text-wrap: balance; } button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-teal); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+}
+@layer components {
+  .card { background: #fff; border: 1px solid var(--color-line); border-radius: 14px; box-shadow: var(--shadow-card); }
+  .num { font-variant-numeric: tabular-nums; }
+  .enter { animation: enter .16s cubic-bezier(.2,.7,.2,1) both; }
+}
+@keyframes enter { from { opacity: 0; transform: translateY(6px); } }
+.thin-scroll { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .2) transparent; }
+/* FullCalendar in ClinicOS colours */
+.fc { --fc-border-color: var(--color-line); --fc-today-bg-color: #eef8f7; --fc-now-indicator-color: #c43d2f; font-size: 13px; }
+.fc .fc-col-header-cell-cushion { padding: 10px 6px; font-weight: 600; color: var(--color-ink); } .fc .fc-timegrid-slot { height: 42px; } .fc .fc-timegrid-slot-label { color: var(--color-muted); font-size: 12px; }
+.fc .fc-event { overflow: hidden; border: 0; border-left: 3px solid var(--ev, var(--color-teal)); background: color-mix(in srgb, var(--ev, #16a6a0) 13%, white); border-radius: 7px; padding: 1px 4px; cursor: pointer; } .fc .fc-event .fc-event-main { color: var(--color-ink); } .fc .fc-event:hover { background: color-mix(in srgb, var(--ev, #16a6a0) 22%, white); } .fc .fc-daygrid-event { white-space: normal; } .fc-theme-standard .fc-scrollgrid { border-radius: 12px; overflow: hidden; }
+/* Clinic website designs */
+@keyframes scan { from { --scan: 0%; } to { --scan: 100%; } } @property --scan { syntax: '<percentage>'; inherits: true; initial-value: 100%; }
+.scan { animation: scan 2.6s cubic-bezier(.6,.05,.2,1) .3s both; } .scan-fill { clip-path: inset(-10% calc(100% - var(--scan)) -10% 0); } .scan-line { left: var(--scan); }
+@keyframes drift { 0%, 100% { transform: translate3d(0,0,0) rotate(0); } 50% { transform: translate3d(var(--dx, 10px), var(--dy, -26px), 0) rotate(8deg); } }
+.drift { animation: drift var(--dt, 9s) ease-in-out infinite; }
+@keyframes flap { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(.52); } } .flap { animation: flap 1.9s ease-in-out infinite; }
+@keyframes glide { from { transform: translate(38vw, 60px) rotate(26deg); opacity: 0; } to { transform: rotate(12deg); } } .glide { animation: glide 1.5s cubic-bezier(.2,.8,.2,1) both; }
+[data-theme="butterfly"] h2 { font-weight: 500; }
+@keyframes rise { from { transform: translateY(112%) rotate(4deg); } } .rise { animation: rise .95s cubic-bezier(.16,.9,.2,1) both; transform-origin: 0 100%; }
+:is([data-theme="compass"], [data-theme="silk"]) :is(h1, h2) { font-weight: 400; }
+/* The compass scale under the services: degree marks that slide with the names. */
+.bearing { mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); } .bearing > div { background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 12px) 0 0 / 100% 9px repeat-x; }
+/* Scroll-driven motion. Browsers without it show everything in its final place. */
+@supports (animation-timeline: view()) { @media (prefers-reduced-motion: no-preference) {
+  :is([data-theme="compass"], [data-theme="layers"], [data-theme="silk"], [data-theme="butterfly"]) .io { animation: io linear both; animation-timeline: view(); animation-range: entry 0% entry 70%; } @keyframes io { from { opacity: 0; transform: translateY(64px); } }
+  .turn { animation: turn linear both; animation-timeline: view(); } @keyframes turn { from { rotate: -110deg; } to { rotate: 70deg; } }
+  .slide-l { animation: slide-l linear both; animation-timeline: view(); } @keyframes slide-l { from { transform: translateX(4vw); } to { transform: translateX(-46vw); } }
+  .slide-r { animation: slide-r linear both; animation-timeline: view(); } @keyframes slide-r { from { transform: translateX(-52vw); } to { transform: translateX(-4vw); } }
+  .unfold { animation: unfold linear both; animation-timeline: view(); animation-range: entry 0% entry 85%; } @keyframes unfold { from { clip-path: inset(12% 14% 0 14%); } to { clip-path: inset(0); } }
+  :is([data-theme="compass"], [data-theme="layers"], [data-theme="silk"], [data-theme="butterfly"]) .trail::after { content: ""; position: absolute; inset: auto 0 -1px; height: 2px; background: var(--a); transform-origin: 0 50%; animation: trail linear both; animation-timeline: scroll(root); } @keyframes trail { from { transform: scaleX(0); } }
+} }
+::view-transition-old(root) { animation-duration: .5s; } ::view-transition-new(root) { animation: open-up .7s cubic-bezier(.7,0,.2,1) both; mix-blend-mode: normal; } @keyframes open-up { from { clip-path: circle(0 at 50% 97%); } to { clip-path: circle(140% at 50% 97%); } }
+/* A quick answer never flashes a loading box: it appears only after a short wait. */
+.late { animation: late .2s .18s both; }
+@keyframes late { from { opacity: 0; } }
+/* Clinic dashboard */
+.day-hero { background: radial-gradient(90% 150% at 88% 45%, #0b817e, #06595c 62%); }
+.hero-btn { display: inline-flex; align-items: center; gap: 8px; height: 46px; padding: 0 20px; border-radius: 12px; font-weight: 600; font-size: 15px; transition: background-color .15s; } .day-hero :focus-visible { outline-color: #fff; }
+.dial-fill { stroke-dasharray: 1 2; animation: dial .9s cubic-bezier(.3,.7,.2,1) both; } @keyframes dial { from { stroke-dasharray: 0 2; } }
+.grow-bar { transform-origin: 50% 100%; animation: grow-bar .45s cubic-bezier(.2,.8,.2,1) both; } @keyframes grow-bar { from { transform: scaleY(0); } }
+/* Page tops: one colour for each part of the menu. */
+.band { background: radial-gradient(80% 180% at 92% 30%, var(--b1), var(--b2) 68%); } .band :focus-visible { outline-color: #fff; }
+.band-clinic { --b1: #0b817e; --b2: #06595c; } .band-medical { --b1: #17709c; --b2: #0b4a6b; } .band-treat { --b1: #5361ab; --b2: #333f7a; } .band-money { --b1: #1b7f5c; --b2: #0c553d; } .band-web { --b1: #1579a0; --b2: #09526f; } .band-team { --b1: #35627f; --b2: #0a3f5c; }
+.band .ant-btn { height: 44px; padding-inline: 18px; border: 0; border-radius: 12px; background: rgb(255 255 255 / .16); color: #fff; font-size: 15px; box-shadow: none; } .band .ant-btn:not(:disabled):hover { background: rgb(255 255 255 / .26); color: #fff; }
+.band .ant-btn-primary { background: #fff; color: var(--b2); } .band .ant-btn-primary:not(:disabled):hover { background: #e9f6f5; color: var(--b2); } .band .ant-btn:disabled { background: rgb(255 255 255 / .1); color: rgb(255 255 255 / .6); } .band .ant-btn-icon-only { width: 44px; padding: 0; }
+.band .ant-segmented { background: rgb(255 255 255 / .16); color: #fff; padding: 4px; border-radius: 12px; } .band .ant-segmented-item { color: #fff; } .band .ant-segmented-item:not(.ant-segmented-item-selected):hover { color: #fff; background: rgb(255 255 255 / .12); } .band .ant-segmented-item-selected, .band .ant-segmented-thumb { background: #fff; color: var(--b2); }
+/* Tabs as buttons, lists that answer the mouse */
+.ant-tabs-top > .ant-tabs-nav { margin-bottom: 18px; } .ant-tabs-top > .ant-tabs-nav::before { display: none; } .ant-tabs-top > .ant-tabs-nav .ant-tabs-ink-bar { display: none; }
+.ant-tabs-top > .ant-tabs-nav .ant-tabs-tab { margin: 0 6px 0 0; padding: 9px 16px; border-radius: 999px; font-weight: 600; transition: background-color .15s; } .ant-tabs-top > .ant-tabs-nav .ant-tabs-tab:hover { background: var(--color-navy-soft); } .ant-tabs-top > .ant-tabs-nav .ant-tabs-tab-active, .ant-tabs-top > .ant-tabs-nav .ant-tabs-tab-active:hover { background: var(--color-navy); } .ant-tabs-top > .ant-tabs-nav .ant-tabs-tab-active .ant-tabs-tab-btn { color: #fff; }
+.lined .row-go { opacity: .45; transition: translate .15s, opacity .15s; } .lined tr:hover .row-go { opacity: 1; translate: 3px 0; }
+.no-bar { scrollbar-width: none; } .no-bar::-webkit-scrollbar { display: none; }
+.ant-drawer-header { background: #f1faf9; } .ant-drawer-title { font-size: 18px; font-weight: 700; color: var(--color-navy); }
+.login .ant-input-affix-wrapper, .login .ant-input:not(.ant-input-affix-wrapper .ant-input) { min-height: 48px; font-size: 16px; } .login form .ant-btn-primary { width: 100%; height: 50px; font-size: 16px; border-radius: 12px; }
+.ant-tabs-left > .ant-tabs-nav::before, .ant-tabs-left > .ant-tabs-nav .ant-tabs-ink-bar { display: none; } .ant-tabs-left > .ant-tabs-nav { min-width: 210px; } .ant-tabs-left > .ant-tabs-nav .ant-tabs-tab { margin: 0 0 4px; padding: 11px 16px; border-radius: 12px; font-weight: 600; } .ant-tabs-left > .ant-tabs-nav .ant-tabs-tab:hover { background: var(--color-navy-soft); } .ant-tabs-left > .ant-tabs-nav .ant-tabs-tab-active, .ant-tabs-left > .ant-tabs-nav .ant-tabs-tab-active:hover { background: var(--color-teal-ink); } .ant-tabs-left > .ant-tabs-nav .ant-tabs-tab-active .ant-tabs-tab-btn { color: #fff; } .ant-tabs-left > :is(.ant-tabs-content-holder, .ant-tabs-body-holder) { border-left: 0; }
+/* Phones: big enough for a finger, and 16px typing so the iPhone does not zoom into a field. */
+@media (max-width: 767px) {
+  :is(.ant-input, .ant-input-number, .ant-input-number-input, .ant-input-affix-wrapper, .ant-select, .ant-select-input, .ant-picker-input > input, .ant-picker) { font-size: 16px; }
+  .ant-btn.ant-btn-sm:not(.ant-btn-link) { height: 40px; padding-inline: 14px; border-radius: 10px; } .ant-btn.ant-btn-sm.ant-btn-icon-only { width: 40px; padding: 0; } .ant-btn-link.ant-btn-sm { height: 40px; }
+  .ant-dropdown-menu .ant-dropdown-menu-item { min-height: 44px; font-size: 15px; } .ant-select-item.ant-select-item-option { min-height: 44px; align-items: center; font-size: 15px; }
+  .ant-segmented-item-label { min-height: 38px; line-height: 38px; } .ant-switch::after { content: ""; position: absolute; inset: -11px -6px; } .ant-checkbox-wrapper { min-height: 36px; align-items: center; }
+  .ant-tabs-top > .ant-tabs-nav .ant-tabs-nav-operations { display: none; } .ant-tabs-top > .ant-tabs-nav .ant-tabs-tab { padding: 11px 16px; }
+  .ant-pagination { row-gap: 8px; } .ant-pagination :is(.ant-pagination-item, .ant-pagination-prev, .ant-pagination-next, .ant-pagination-jump-next, .ant-pagination-jump-prev) { min-width: 38px; height: 38px; line-height: 36px; } .ant-pagination .ant-pagination-item-link { height: 38px; }
+  /* Calendars open as a sheet at the bottom, so they never leave the screen. */
+  .ant-picker-dropdown:not(.ant-picker-dropdown-hidden) { position: fixed !important; inset: auto 0 0 !important; width: 100%; max-width: none; padding: 0; transform: none; } .ant-picker-dropdown .ant-picker-range-arrow { display: none !important; }
+  .ant-picker-dropdown .ant-picker-range-wrapper { width: 100%; } .ant-picker-dropdown .ant-picker-panel-container { width: 100%; margin: 0 !important; max-height: 78dvh; overflow-y: auto; border-radius: 20px 20px 0 0; padding-bottom: env(safe-area-inset-bottom); box-shadow: 0 0 0 100vmax rgb(3 57 86 / .35), 0 -8px 30px rgb(0 0 0 / .2); }
+  .ant-picker-dropdown .ant-picker-panel-layout, .ant-picker-dropdown .ant-picker-panel-layout > div, .ant-picker-dropdown .ant-picker-panel, .ant-picker-dropdown :is(.ant-picker-date-panel, .ant-picker-month-panel, .ant-picker-year-panel, .ant-picker-decade-panel, .ant-picker-time-panel) { width: 100%; } .ant-picker-dropdown .ant-picker-content { width: 100% !important; } .ant-picker-dropdown .ant-picker-panels { flex-direction: column; } .ant-picker-dropdown .ant-picker-time-panel-column { flex: 1; } .ant-picker-dropdown .ant-picker-time-panel-column .ant-picker-time-panel-cell .ant-picker-time-panel-cell-inner { height: 40px; line-height: 40px; }
+  /* The buttons of a page top share the full width, so each is easy to hit. */
+  .band-tools > a, .band-tools > .ant-btn:not(.ant-btn-icon-only) { flex: 1 1 auto; } .band-tools > a > .ant-btn { width: 100%; } .band-tools .ant-btn { height: 44px; } .band-tools > .ant-segmented { flex: 1 1 100%; } .band-tools .ant-segmented-item { flex: 1; } .band-tools .ant-btn-icon-only { width: 44px; }
+  .section-pick.ant-select { font-weight: 600; }
+  .day-hero .hero-btn { flex: 1; justify-content: center; gap: 6px; padding: 0 10px; font-size: 14px; white-space: nowrap; }
+}
+
+/* Treatment pictures: a slow, soft movement shows where the treatment works. */
+.treatment-art { font-family: inherit; } .treatment-thumb .art-tag { display: none; } .treatment-thumb * { animation: none !important; }
+@media (prefers-reduced-motion: no-preference) {
+  .art-pulse { animation: art-pulse 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; } .art-soft { animation: art-soft 5s ease-in-out infinite; } .art-drop { animation: art-drop 3.4s cubic-bezier(.3,.7,.3,1) infinite; }
+  @keyframes art-pulse { 50% { opacity: .95; transform: scale(1.07); } } @keyframes art-soft { 50% { transform: translateY(-5px); } } @keyframes art-drop { 0%, 12% { transform: none; } 60%, 88% { transform: translateY(18px); } 100% { transform: none; } }
+}
+
+.full-list .ant-table-cell:first-child { padding-left: 20px !important; } .full-list .ant-table-cell:last-child { padding-right: 20px !important; }
+/* Printing: only the report, on white paper */
+.print-only { display: none; }
+@media print {
+  aside, #main ~ *, header.sticky, nav, .no-print, .band-tools, .ant-pagination, .ant-message { display: none !important; } .print-only { display: block; }
+  body { background: #fff; } #main { max-width: none; padding: 0; } #main, #main * { animation: none !important; } div:has(> #main) { padding: 0 !important; }
+  .card { box-shadow: none; break-inside: avoid; } .full-list { break-inside: auto; overflow: visible !important; } tr { break-inside: avoid; } thead { display: table-header-group; } .band { padding: 0 0 12px; background: none !important; color: var(--color-navy) !important; } .band * { color: inherit !important; } * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}

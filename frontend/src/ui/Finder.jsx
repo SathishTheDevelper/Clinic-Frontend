@@ -1,0 +1,22 @@
+import { Modal } from 'antd';
+import { CornerDownLeft, Search } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { api } from '../lib/api';
+import { Face } from './basics';
+
+const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+/** One box to open any page or person. `find` says where people are searched: { url, row }. */
+export function Finder({ pages, find }) {
+  const [open, setOpen] = useState(false); const [q, setQ] = useState(''); const [people, setPeople] = useState([]); const [busy, setBusy] = useState(false); const [at, setAt] = useState(0); const go = useNavigate(); const box = useRef(null); const word = q.trim();
+  useEffect(() => { const key = (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setOpen(true); } }; window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key); }, []);
+  useEffect(() => { setPeople([]); if (!find || word.length < 2) { setBusy(false); return undefined; } let on = true; setBusy(true); const t = setTimeout(async () => { const r = await api.page(find.url, { q: word, limit: 6 }).catch(() => ({ items: [] })); if (on) { setPeople(r.items.map(find.row)); setBusy(false); } }, 220); return () => { on = false; clearTimeout(t); }; }, [word, find]);
+  const found = useMemo(() => { const w = word.toLowerCase(); const l = pages.filter((p) => !w || p.label.toLowerCase().includes(w)); return w ? l.slice(0, 6) : l.slice(0, 8); }, [pages, word]);
+  const rows = [...people, ...found]; const now = Math.min(at, Math.max(rows.length - 1, 0)); const pickRow = (r) => { if (!r) return; setOpen(false); go(r.to); };
+  const key = (e) => { if (e.key === 'ArrowDown') { e.preventDefault(); setAt((now + 1) % (rows.length || 1)); } else if (e.key === 'ArrowUp') { e.preventDefault(); setAt((now - 1 + rows.length) % (rows.length || 1)); } else if (e.key === 'Enter') { e.preventDefault(); if (!busy) pickRow(rows[now]); } };
+  const item = (r, i) => <li key={r.to + r.label} id={`find-${i}`} role="option" aria-selected={i === now}><button type="button" tabIndex={-1} onMouseMove={() => setAt(i)} onClick={() => pickRow(r)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left ${i === now ? 'bg-teal-soft' : ''}`}>{r.icon ? <span className="grid size-9 shrink-0 place-items-center rounded-full bg-canvas text-navy"><r.icon size={18} strokeWidth={1.9} /></span> : <Face name={r.label} size={36} />}<span className="min-w-0 flex-1"><b className="block truncate font-semibold">{r.label}</b>{r.note && <span className="block truncate text-[13px] text-muted">{r.note}</span>}</span>{i === now && <CornerDownLeft size={16} className="shrink-0 text-teal-ink" aria-hidden="true" />}</button></li>;
+  return <><button type="button" onClick={() => setOpen(true)} aria-label={find ? `Find a page or ${find.what}` : 'Find a page'} className="flex h-10 items-center gap-2.5 rounded-xl text-sm text-muted transition-colors hover:bg-navy-soft max-md:w-10 max-md:justify-center md:w-72 md:bg-canvas md:px-3.5"><Search size={18} className="shrink-0" /><span className="flex-1 truncate text-left max-md:hidden">Find a page{find && ` or ${find.what}`}</span><kbd className="rounded-md bg-white px-1.5 py-0.5 font-sans text-xs font-semibold text-muted max-md:hidden">{mac ? '⌘' : 'Ctrl'} K</kbd></button>
+    <Modal open={open} onCancel={() => setOpen(false)} footer={null} closable={false} width={560} style={{ top: 88 }} styles={{ container: { padding: 0 } }} destroyOnHidden afterOpenChange={(v) => { if (v) box.current?.focus(); else { setQ(''); setAt(0); } }} title={null} aria-label="Find">
+      <label className="flex items-center gap-3 border-b border-line px-5"><Search size={20} className="shrink-0 text-muted" /><input ref={box} value={q} onChange={(e) => { setQ(e.target.value); setAt(0); }} onKeyDown={key} role="combobox" aria-expanded="true" aria-controls="find-list" aria-activedescendant={rows.length ? `find-${now}` : undefined} aria-label="Find" placeholder={find ? find.hint : 'Page name'} className="h-15 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted" /></label>
+      <ul id="find-list" role="listbox" aria-label="Results" className="max-h-[55vh] overflow-y-auto p-2">{rows.map(item)}{!rows.length && <li className="px-4 py-8 text-center text-muted">{busy ? 'Searching…' : `Nothing found for “${word}”.`}</li>}</ul></Modal></>;
+}

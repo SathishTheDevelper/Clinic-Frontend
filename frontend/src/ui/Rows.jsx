@@ -1,0 +1,11 @@
+import { Button, Grid, Table } from 'antd';
+import { useState } from 'react';
+
+/** A plain table of data that is already loaded. `summary` is the last row of the table, `total` the same numbers for a phone. `skipZero` leaves out zeros and empty boxes on a phone, so a row stays short. On phones each row becomes a small card, so nothing scrolls sideways. */
+export function Rows({ columns, data, empty, size = 25, summary, total, skipZero }) {
+  const wide = Grid.useBreakpoint().md !== false; const [show, setShow] = useState(size);
+  if (wide) return <Table rowKey="_k" size="middle" dataSource={data.map((x, _k) => ({ ...x, _k }))} scroll={{ x: 'max-content' }} pagination={data.length > size && { pageSize: size, showSizeChanger: false, className: 'px-4!' }} columns={columns.map((c) => ({ ...c, key: c.dataIndex }))} locale={{ emptyText: empty }} summary={data.length ? summary : undefined} />;
+  if (!data.length) return empty; const [first, ...rest] = columns; const see = (c, r) => (c.render ? c.render(r[c.dataIndex], r) : r[c.dataIndex]);
+  return <>{total && <div className="flex flex-wrap gap-x-6 gap-y-2 border-b border-line bg-canvas px-5 py-3.5"><b className="w-full font-bold text-navy">Total</b>{total.map(([k, v]) => <span key={k}><span className="block text-[13px] text-muted">{k}</span><b className="num font-bold">{v}</b></span>)}</div>}<ul className="divide-y divide-line">{data.slice(0, show).map((r, n) => <li key={n} className={`gap-x-4 gap-y-2.5 px-5 py-3.5 text-[15px] ${rest.length > 1 ? 'flex flex-wrap' : 'flex items-center justify-between'}`}><b className={`font-semibold break-words ${rest.length > 1 ? 'w-full' : ''}`}>{see(first, r)}</b>{(skipZero && rest.some((c) => r[c.dataIndex]) ? rest.filter((c) => ![0, '', null, undefined].includes(r[c.dataIndex])) : rest).map((c) => <span key={c.dataIndex} className={rest.length > 1 ? 'w-[calc(50%-8px)]' : 'text-right'}>{rest.length > 1 ? <><span className="block text-[13px] text-muted">{c.title}</span>{see(c, r)}</> : <>{see(c, r)}<span className="ml-1.5 text-[13px] text-muted">{String(c.title).toLowerCase()}</span></>}</span>)}</li>)}</ul>
+    {data.length > show && <div className="border-t border-line p-4"><Button block onClick={() => setShow(show + size)}>Show more</Button></div>}</>;
+}

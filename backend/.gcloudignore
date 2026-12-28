@@ -1,0 +1,8 @@
+# Files that must not be sent to Google
+node_modules/
+.git/
+.env
+.env.*
+storage/
+tests/
+.DS_Store
