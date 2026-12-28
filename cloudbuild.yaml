@@ -1,0 +1,34 @@
+steps:
+  # Build Docker image
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --build-arg
+      - VITE_ROOT_DOMAIN=${_VITE_ROOT_DOMAIN}
+      - -t
+      - ${_IMAGE}
+      - .
+
+  # Deploy to Cloud Run
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - clinicos
+      - --image
+      - ${_IMAGE}
+      - --region
+      - asia-south1
+      - --service-account
+      - clinicos-run@project-a9e2133e-5d33-4d81-ac2.iam.gserviceaccount.com
+      - --allow-unauthenticated
+      - --memory
+      - 512Mi
+      - --set-env-vars
+      - ROOT_DOMAIN=${_VITE_ROOT_DOMAIN},API_HOST=${_VITE_ROOT_DOMAIN},STORAGE_DRIVER=gcs,GCS_BUCKET=clinicos-patient-files-2026,TRUST_PROXY=1,RUN_WORKER=0
+      - --set-secrets
+      - MONGODB_URI=MONGODB_URI:latest,JWT_ACCESS_SECRET=JWT_ACCESS_SECRET:latest,FILE_URL_SECRET=FILE_URL_SECRET:latest,DATA_ENCRYPTION_KEY=DATA_ENCRYPTION_KEY:latest,JOBS_SECRET=JOBS_SECRET:latest
+
+images:
+  - ${_IMAGE}
