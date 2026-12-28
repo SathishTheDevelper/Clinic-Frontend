@@ -12,7 +12,7 @@ import { can, feature } from '../middleware/index.js';
 import { Appointment, ClinicAuditLog, ClinicUser, Doctor, DoctorSchedule, FollowUp, InventoryItem, Notification, NotificationTemplate, Patient, Role, Treatment, TreatmentCategory, TreatmentPackage, TreatmentPlan, TreatmentSession, Expense, StockMovement } from '../models/clinic.js';
 import { Domain, Tenant } from '../models/platform.js';
 import { NEXT_STATUS, book, changeStatus, freeSlots, reschedule } from '../services/booking.js';
-import { cancelPlan, completeSession, createPlan, moveStock } from '../services/plans.js';
+import { addMissing, missingPlans, cancelPlan, completeSession, createPlan, moveStock } from '../services/plans.js';
 import { TRIGGERS } from '../services/notify.js';
 import { hashPassword, slugify } from '../services/provision.js';
 import { tx } from '../lib/tx.js';
@@ -55,10 +55,10 @@ appointments.get('/', can('appointments.read'), async (req, res) => {
 });
 const bookShape = { doctorId: id, start: z.coerce.date(), minutes: z.number().int(), roomId: optId, outsideHours: z.boolean().optional(), note: opt(1000) };
 appointments.post('/', can('appointments.write'), body(z.object({ ...bookShape, patientId: id, treatmentId: optId, sessionId: optId, type: z.enum(['Consultation', 'Treatment Session', 'Follow-up']).optional(), source: z.enum(['Reception', 'Phone', 'Follow-up']).optional(), status: z.enum(['Pending', 'Confirmed']).optional(), followUpId: optId })), async (req, res) => {
-  const { followUpId, ...d } = req.body; const a = await book(req.tenant, req.user.name, d); if (followUpId) await FollowUp.updateOne({ _id: followUpId, patientId: a.patientId }, { status: 'Booked', appointmentId: a._id });
+  const { followUpId, ...d } = req.body; const a = await book(req.tenant, req.user.name, d, { track: req.features.includes('treatments') }); if (followUpId) await FollowUp.updateOne({ _id: followUpId, patientId: a.patientId }, { status: 'Booked', appointmentId: a._id });
   await audit(req, 'appointment.create', { entity: 'Appointment', id: a._id, patientId: a.patientId, summary: `Appointment ${a.appointmentNo} booked` }); created(res, a);
 });
-appointments.get('/:id', can('appointments.read'), async (req, res) => { const a = await Appointment.findById(req.params.id).populate([PATIENT, DOCTOR, TREATMENT]).lean(); if (!a) throw notFound(); ok(res, { ...a, next: NEXT_STATUS[a.status] }); });
+appointments.get('/:id', can('appointments.read'), async (req, res) => { const a = await Appointment.findById(req.params.id).populate([PATIENT, DOCTOR, TREATMENT]).lean(); if (!a) throw notFound(); const session = a.sessionId && await TreatmentSession.findById(a.sessionId).select('number status planId').populate({ path: 'planId', select: 'status' }).lean(); ok(res, { ...a, session, next: NEXT_STATUS[a.status] }); });
 appointments.post('/:id/reschedule', can('appointments.write'), body(z.object({ ...bookShape, doctorId: id.optional() })), async (req, res) => { const a = await reschedule(req.tenant, req.user.name, req.params.id, req.body); await audit(req, 'appointment.reschedule', { entity: 'Appointment', id: a._id, patientId: a.patientId, summary: `Appointment ${a.appointmentNo} moved` }); ok(res, a); });
 appointments.post('/:id/status', can('appointments.write'), body(z.object({ status: z.enum(['Confirmed', 'Checked In', 'In Consultation', 'Completed', 'Cancelled', 'No Show']), note: opt(500) })), async (req, res) => { const a = await changeStatus(req.tenant, req.user.name, req.params.id, req.body.status, req.body.note); await audit(req, 'appointment.status', { entity: 'Appointment', id: a._id, patientId: a.patientId, summary: `Appointment ${a.appointmentNo}: ${a.status}` }); ok(res, a); });
 
@@ -75,7 +75,8 @@ export const packages = router(); packages.use(feature('packages'));
 const packageShape = { name: need(120), treatmentId: id, description: opt(1000), totalSessions: z.number().int().min(1).max(100), price: paise, discount: paise.optional(), taxPercent: percent.optional(), validityDays: z.number().int().min(1).max(3650).optional(), showOnWebsite: z.boolean().optional(), active: z.boolean().optional() };
 const checkPackage = (p) => { if ((p.discount || 0) > p.price) throw badRequest('Discount is more than the price'); if (p.active && !p.price) throw badRequest('Set a price before you switch this package on'); };
 packages.get('/', can('treatments.read'), async (req, res) => {
-  const f = {}; if (str(req.query.active)) f.active = req.query.active === 'true'; if (str(req.query.q)) f.name = like(str(req.query.q)); const r = await paginate(TreatmentPackage, f, req, { sort: 'name', populate: [TREATMENT] });
+  // usable: on sale, or new and only waiting for a price. A package with a price that was switched off stays hidden.
+  const f = {}; if (str(req.query.active)) f.active = req.query.active === 'true'; if (req.query.usable === 'true') f.$or = [{ active: true }, { price: { $in: [0, null] } }]; if (str(req.query.q)) f.name = like(str(req.query.q)); const r = await paginate(TreatmentPackage, f, req, { sort: 'name', populate: [TREATMENT] });
   const use = await TreatmentPlan.aggregate([{ $match: { packageId: { $in: r.items.map((p) => p._id) }, status: 'Active' } }, { $group: { _id: '$packageId', plans: { $sum: 1 }, left: { $sum: { $subtract: ['$totalSessions', '$completedSessions'] } } } }]);
   ok(res, r.items.map((p) => { const u = use.find((x) => String(x._id) === String(p._id)); return { ...p, activePlans: u?.plans || 0, sessionsLeft: u?.left || 0 }; }), r.meta);
 });
@@ -97,6 +98,10 @@ plans.post('/', can('plans.write'), body(z.object({ patientId: id, packageId: op
   if (req.body.packageId && !req.features.includes('packages')) throw paymentRequired('Your plan does not include packages', 'FEATURE_NOT_IN_PLAN');
   if ((req.body.diagnosis || req.body.recommendation || Object.values(req.body.assessment || {}).some(Boolean)) && !req.permissions.has('clinical.write')) throw forbidden('Only clinical staff can enter diagnosis and assessment');
   const p = await createPlan(req.tenant, req.user.name, req.body); await audit(req, 'plan.create', { entity: 'TreatmentPlan', id: p._id, patientId: p.patientId, summary: `Treatment plan ${p.planNo} started with ${p.totalSessions} sessions` }); created(res, p);
+});
+plans.get('/missing', can('plans.write'), async (req, res) => ok(res, await missingPlans(['hair', 'skin'].includes(req.query.kind) ? req.query.kind : null)));
+plans.post('/missing', can('plans.write'), body(z.object({ skip: z.boolean().optional(), items: z.array(z.object({ type: z.enum(['bill', 'visit']), id })).min(1).max(400) })), async (req, res) => {
+  const n = await addMissing(req.tenant, req.user.name, req.body.items, req.body.skip); await audit(req, 'plan.missing', { entity: 'TreatmentPlan', summary: req.body.skip ? `${n} treatments marked as not needed` : `${n} treatments added to plans` }); ok(res, { done: n });
 });
 plans.get('/:id', can('sessions.read', 'clinical.read', 'plans.write'), async (req, res) => { const p = await TreatmentPlan.findById(req.params.id).populate([PATIENT, DOCTOR, TREATMENT, { path: 'packageId', select: 'name' }, { path: 'therapistId', select: 'name' }, { path: 'invoiceId', select: 'invoiceNo total paid status' }]).lean(); if (!p) throw notFound(); const sessions = await TreatmentSession.find({ planId: p._id }).sort('number').populate([{ path: 'therapistId', select: 'name' }, DOCTOR]).lean(); ok(res, { ...hide(req, p, CLIN), remainingSessions: p.totalSessions - p.completedSessions, sessions: sessions.map((s) => hide(req, s, SCLIN)) }); });
 plans.patch('/:id', can('clinical.write'), body(z.object({ assessment, diagnosis: opt(3000), recommendation: opt(3000), doctorId: optId, therapistId: optId }).partial()), async (req, res) => {

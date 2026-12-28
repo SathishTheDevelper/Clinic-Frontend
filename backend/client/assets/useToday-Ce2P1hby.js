@@ -1,1 +1,0 @@
-import"./Panel-CF_xd_G_.js";import{m as e}from"./format-BvYD6lCC.js";var t=()=>e(`/reports/dashboard`).data||{};export{t};

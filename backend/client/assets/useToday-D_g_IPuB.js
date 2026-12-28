@@ -1,0 +1,1 @@
+import"./Panel-BisZ8mtE.js";import{m as e}from"./format-9oXI_8-S.js";var t=()=>e(`/reports/dashboard`).data||{};export{t};

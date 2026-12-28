@@ -130,6 +130,31 @@ test('GFC package: 6 sessions made, 2 completed, 4 remaining, stock used, therap
   S.gfcInvoice = full.invoiceId._id;
 });
 
+test('a treatment that is booked or billed is counted in a plan, and never twice', async () => {
+  const gfc = (await a.get('/treatments?q=GFC')).data[0]; const talk = (await a.get('/treatments?q=Hair%20Consultation')).data[0]; const pkg = (await a.get('/packages?q=GFC')).data[0]; let m = 0;
+  const mine = async (p) => (await a.get(`/treatment-plans?patientId=${p._id}&kind=hair`)).data; const at = () => nextDay(9).add(4, 'week').add(m++, 'day').toISOString();
+  const visit = async (p, treatmentId, type = 'Treatment Session') => is(await a.post('/appointments', { patientId: p._id, doctorId: S.da._id, treatmentId, type, start: at(), minutes: 30, outsideHours: true }), 201).data;
+  const bill = async (p, item, more = {}) => is(await a.post('/invoices', { patientId: p._id, items: [{ description: 'x', quantity: 1, unitPrice: 100000, ...item }], ...more }), 201).data;
+  // Booked first, then the package is billed: one plan with 6 sessions.
+  const p1 = await patient(a, 'Booked'); const v1 = await visit(p1, gfc._id); let l = await mine(p1); assert.deepEqual([l.length, l[0].totalSessions, l[0].upcoming.scheduledAt], [1, 1, v1.start]);
+  const inv = await bill(p1, { packageId: pkg._id, treatmentId: gfc._id }); l = await mine(p1); assert.deepEqual([l.length, l[0].totalSessions, l[0].packageId._id, l[0]._id], [1, 6, pkg._id, inv.planId]);
+  await visit(p1, gfc._id); l = await mine(p1); assert.deepEqual([l.length, l[0].totalSessions], [1, 6]); assert.equal((await a.get(`/treatment-sessions?planId=${l[0]._id}&status=Scheduled`)).data.length, 2);
+  const seen = (await a.get(`/appointments/${v1._id}`)).data; assert.equal(seen.session.planId.status, 'Active'); is(await a.post(`/treatment-sessions/${seen.session._id}/complete`, {}), 200); assert.equal((await mine(p1))[0].completedSessions, 1);
+  // Billed first; paying for one visit of a running plan makes no new plan; cancelling an unused bill takes its plan away.
+  const p2 = await patient(a, 'Billed'); const i2 = await bill(p2, { treatmentId: gfc._id, quantity: 3 }); assert.equal((await mine(p2))[0].totalSessions, 3); await bill(p2, { treatmentId: gfc._id }); assert.equal((await mine(p2)).length, 1);
+  is(await a.post(`/invoices/${i2._id}/cancel`, { reason: 'wrong' }), 200); assert.equal((await mine(p2))[0].status, 'Cancelled');
+  // A cancelled visit leaves nothing behind. A consultation, and a bill that asks not to be counted, make no plan.
+  const p3 = await patient(a, 'None'); const v3 = await visit(p3, gfc._id); is(await a.post(`/appointments/${v3._id}/status`, { status: 'Cancelled', note: 'x' }), 200); assert.equal((await mine(p3))[0].status, 'Cancelled');
+  const p4 = await patient(a, 'Talk'); await visit(p4, talk._id); await bill(p4, { treatmentId: talk._id }); await bill(p4, { treatmentId: gfc._id }, { countSessions: false }); assert.equal((await mine(p4)).length, 0);
+  // Older records: found, added once, and a finished visit uses a session that was billed.
+  const p5 = await patient(a, 'Old'); const v5 = await visit(p5, gfc._id, 'Consultation'); for (const status of ['Checked In', 'Completed']) is(await a.post(`/appointments/${v5._id}/status`, { status }), 200);
+  const b5 = await bill(p5, { treatmentId: gfc._id, quantity: 2 }, { countSessions: false }); await runAsTenant(a.id, () => M.Invoice.updateOne({ _id: b5._id }, { $unset: { tracked: 1 } }));
+  const missing = async () => is(await a.get('/treatment-plans/missing?kind=hair'), 200).data.filter((x) => x.patient._id === p5._id); const old = await missing(); assert.deepEqual(old.map((x) => x.type), ['bill', 'visit']); assert.equal((await a.get('/treatment-plans/missing?kind=skin')).data.length, 0);
+  const items = old.map((x) => ({ type: x.type, id: x.id })).reverse(); is(await b.post('/treatment-plans/missing', { items }), 404);
+  await Promise.all([a.post('/treatment-plans/missing', { items }), a.post('/treatment-plans/missing', { items })]); is(await a.post('/treatment-plans/missing', { items }), 200);
+  l = await mine(p5); assert.deepEqual([l.length, l[0].totalSessions, l[0].completedSessions, l[0].status], [1, 2, 1, 'Active']); assert.equal((await missing()).length, 0);
+  assert.ok((await a.get('/packages?usable=true')).data.every((x) => x.active || !x.price)); assert.ok((await a.get('/packages?usable=true')).data.some((x) => !x.active));
+});
 test('billing: partial, over-payment, advance, double click, refunds, PDFs', async () => {
   const p = await patient(a, 'Money'); const inv = is(await a.post('/invoices', { patientId: p._id, items: [{ description: 'Peel', quantity: 2, unitPrice: 100000, discount: 20000, taxPercent: 18 }], total: 1 }), 201).data; assert.deepEqual([inv.subtotal, inv.discount, inv.tax, inv.total], [200000, 20000, 32400, 212400]);
   is(await a.post('/payments', { patientId: p._id, invoiceId: inv._id, amount: 999999999, method: 'Cash' }), 400); is(await a.post('/payments', { patientId: p._id, invoiceId: inv._id, amount: 100, method: 'Online' }), 400);

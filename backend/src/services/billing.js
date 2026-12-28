@@ -3,7 +3,7 @@ import { decrypt, hmac, safeEqual } from '../lib/crypto.js';
 import { AppError, badRequest, conflict, notFound } from '../lib/errors.js';
 import { razorpay } from '../lib/razorpay.js';
 import { tx } from '../lib/tx.js';
-import { Invoice, Patient, Payment, PaymentOrder, Refund, TreatmentPlan } from '../models/clinic.js';
+import { Invoice, Patient, Payment, PaymentOrder, Refund, TreatmentPlan, TreatmentSession } from '../models/clinic.js';
 import { Domain, Tenant, nextNumber } from '../models/platform.js';
 import { notify, rupees } from './notify.js';
 
@@ -134,7 +134,12 @@ export async function cancelInvoice(id, reason) {
     if (inv.status === 'Cancelled') throw conflict('Already cancelled');
     if (inv.paid - inv.refunded > 0) throw conflict('Refund the payment first, then cancel the invoice');
     inv.set({ status: 'Cancelled', cancelReason: reason }); await inv.save({ session });
-    if (inv.planId) await TreatmentPlan.updateOne({ _id: inv.planId, invoiceId: inv._id }, { $unset: { invoiceId: 1 } }).session(session);
+    for (const plan of await TreatmentPlan.find({ invoiceId: inv._id }).session(session)) {
+      plan.invoiceId = undefined;
+      // A plan made by this bill goes with it, unless a session is already done or has a date.
+      if (plan.source === 'bill' && ['Active', 'On Hold'].includes(plan.status) && !(await TreatmentSession.exists({ planId: plan._id, status: { $in: ['Scheduled', 'Completed'] } }).session(session))) { plan.status = 'Cancelled'; await TreatmentSession.updateMany({ planId: plan._id, status: 'Not Scheduled' }, { status: 'Cancelled' }).session(session); }
+      await plan.save({ session });
+    }
     return inv;
   });
 }

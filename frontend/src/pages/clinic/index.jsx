@@ -14,7 +14,7 @@ const list = (url, params, need) => [url, { ...params, page: 1, limit: 20 }, tru
 const DATA = {
   '': [['/reports/dashboard']], patients: [list('/patients')], 'follow-ups': [list('/follow-ups', { when: 'week', status: 'Pending' })],
   appointments: () => { const mon = dayjs().startOf('day').subtract((dayjs().day() + 6) % 7, 'day'); return [['/doctors', { active: true, limit: 100 }], ['/treatments', { active: true, limit: 100 }], ['/appointments', { from: day(mon), to: day(mon.add(6, 'day')), limit: 1000, sort: 'start' }, true]]; },
-  prescriptions: [list('/prescriptions')], hair: [list('/treatment-plans', { kind: 'hair' }, PLANS)], skin: [list('/treatment-plans', { kind: 'skin' }, PLANS)], plans: [list('/treatment-plans')], sessions: [list('/treatment-sessions')], packages: [list('/packages')], calculator: [['/packages', { active: true, limit: 100 }]],
+  prescriptions: [list('/prescriptions')], hair: [list('/treatment-plans', { kind: 'hair' }, PLANS)], skin: [list('/treatment-plans', { kind: 'skin' }, PLANS)], plans: [list('/treatment-plans')], sessions: [list('/treatment-sessions')], packages: [list('/packages')], calculator: [['/packages', { usable: true, limit: 100 }]],
   invoices: [list('/invoices')], payments: [list('/payments')], refunds: [list('/refunds')], expenses: [list('/expenses')], inventory: [list('/inventory')], reports: [['/reports']],
   website: [['/websites/pages', { type: 'page' }]], enquiries: [list('/websites/enquiries')], doctors: [list('/doctors')], staff: [list('/staff')], roles: [['/roles']], notifications: [['/notifications/templates'], list('/notifications/log')],
   settings: [['/tenants/me']], subscription: [['/subscriptions']], activity: [list('/audit')], support: [list('/tickets')],

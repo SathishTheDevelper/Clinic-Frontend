@@ -1,9 +1,10 @@
 import { badRequest, conflict, notFound } from '../lib/errors.js';
 import { dayjs } from '../lib/dates.js';
 import { tx } from '../lib/tx.js';
-import { Appointment, BookingSlot, Doctor, DoctorSchedule, Patient, Treatment, TreatmentSession } from '../models/clinic.js';
+import { Appointment, BookingSlot, Doctor, DoctorSchedule, Patient, Treatment, TreatmentPlan, TreatmentSession } from '../models/clinic.js';
 import { nextNumber } from '../models/platform.js';
 import { notify, when } from './notify.js';
+import { hasSessions, sessionForVisit } from './plans.js';
 
 const STEP = 5 * 60000;
 export const NEXT_STATUS = {
@@ -69,11 +70,12 @@ function times(start, minutes) {
 }
 const checkRoom = (tenant, roomId) => { if (roomId && !tenant.rooms.some((r) => String(r._id) === String(roomId) && r.active)) throw badRequest('Choose an active room'); };
 
-export async function book(tenant, by, d) {
+/** With `track`, a booked treatment is counted in a treatment plan. */
+export async function book(tenant, by, d, { track } = {}) {
   const t = times(d.start, d.minutes); checkRoom(tenant, d.roomId);
   const [doctor, patient] = await Promise.all([Doctor.findOne({ _id: d.doctorId, active: true }).lean(), Patient.findOne({ _id: d.patientId, status: { $ne: 'Archived' } }).lean()]);
   if (!doctor) throw notFound('Doctor not found'); if (!patient) throw notFound('Patient not found');
-  if (d.treatmentId && !(await Treatment.exists({ _id: d.treatmentId }))) throw notFound('Treatment not found');
+  const treatment = d.treatmentId && await Treatment.findById(d.treatmentId).select('name').lean(); if (d.treatmentId && !treatment) throw notFound('Treatment not found');
   if (!d.outsideHours) await checkHours(tenant, d.doctorId, t.start, t.end);
   const appointmentNo = await nextNumber(`${tenant._id}:appointment`, 'APT');
   const status = d.status || 'Confirmed';
@@ -84,8 +86,8 @@ export async function book(tenant, by, d) {
       if (!sessionDoc) throw notFound('Treatment session not found');
       if (sessionDoc.status !== 'Not Scheduled' && sessionDoc.appointmentId) throw conflict('This session already has an appointment');
       if (['Completed', 'Cancelled'].includes(sessionDoc.status)) throw conflict('This session is already closed');
-    }
-    const [a] = await Appointment.create([{ ...d, ...t, appointmentNo, status, treatmentId: d.treatmentId || sessionDoc?.treatmentId, type: sessionDoc ? 'Treatment Session' : d.type, createdBy: by, history: [{ by, status }] }], { session });
+    } else if (track && d.type === 'Treatment Session' && hasSessions(treatment)) sessionDoc = await sessionForVisit(tenant, by, { ...d, start: t.start }, session);
+    const [a] = await Appointment.create([{ ...d, ...t, appointmentNo, status, treatmentId: d.treatmentId || sessionDoc?.treatmentId, sessionId: sessionDoc?._id, type: sessionDoc ? 'Treatment Session' : d.type, createdBy: by, history: [{ by, status }] }], { session });
     await hold(a, session);
     if (sessionDoc) { sessionDoc.set({ appointmentId: a._id, scheduledAt: a.start, status: 'Scheduled', doctorId: a.doctorId }); await sessionDoc.save({ session }); }
     return a;
@@ -126,7 +128,10 @@ export async function changeStatus(tenant, by, id, status, note) {
     await a.save({ session });
     if (FREE.includes(status)) {
       await BookingSlot.deleteMany({ appointmentId: a._id }).session(session);
-      if (a.sessionId) await TreatmentSession.updateOne({ _id: a.sessionId, status: 'Scheduled' }, { $set: { status: 'Not Scheduled' }, $unset: { appointmentId: 1, scheduledAt: 1 } }).session(session);
+      const s = a.sessionId && await TreatmentSession.findOneAndUpdate({ _id: a.sessionId, status: 'Scheduled' }, { $set: { status: 'Not Scheduled' }, $unset: { appointmentId: 1, scheduledAt: 1 } }, { returnDocument: 'after', session });
+      // A plan that only existed for this visit goes with it.
+      const gone = s && await TreatmentPlan.findOneAndUpdate({ _id: s.planId, source: 'booking', totalSessions: 1, completedSessions: 0, invoiceId: null, status: 'Active' }, { status: 'Cancelled' }, { session });
+      if (gone) await TreatmentSession.updateOne({ _id: s._id }, { status: 'Cancelled' }).session(session);
     }
     return a;
   });

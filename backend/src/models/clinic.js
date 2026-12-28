@@ -65,7 +65,7 @@ export const Appointment = clinic('Appointment', {
   type: { type: String, enum: ['Consultation', 'Treatment Session', 'Follow-up'], default: 'Consultation' }, roomId: Id,
   start: { type: Date, required: true }, end: { type: Date, required: true }, status: { type: String, enum: APPOINTMENT_STATUS, default: 'Pending' },
   source: { type: String, enum: ['Reception', 'Online', 'Phone', 'Follow-up'], default: 'Reception' }, note: String, cancelReason: String,
-  history: [{ _id: false, at: { type: Date, default: Date.now }, by: String, status: String, from: Date, note: String }], checkedInAt: Date, completedAt: Date, createdBy: String,
+  history: [{ _id: false, at: { type: Date, default: Date.now }, by: String, status: String, from: Date, note: String }], checkedInAt: Date, completedAt: Date, createdBy: String, tracked: Boolean, // tracked: already looked at for treatment plans
 }, { indexes: [{ start: 1, status: 1 }, { doctorId: 1, start: 1 }, { patientId: 1, start: -1 }], unique: [{ keys: { appointmentNo: 1 } }] });
 
 /** One row per doctor/room per 5 minutes. The unique index makes double booking impossible, even at the same instant. */
@@ -95,6 +95,7 @@ export const TreatmentPlan = clinic('TreatmentPlan', {
   assessment, diagnosis: String, recommendation: String, // clinical
   totalSessions: { type: Number, required: true, min: 1 }, completedSessions: { type: Number, default: 0 }, startDate: { type: Date, default: Date.now }, expiresAt: Date,
   status: { type: String, enum: ['Active', 'Completed', 'On Hold', 'Cancelled', 'Expired'], default: 'Active' }, createdBy: String,
+  source: { type: String, enum: ['staff', 'booking', 'bill'], default: 'staff' }, // who started it: a person, a booked visit or a bill
 }, { indexes: [{ patientId: 1 }, { kind: 1, status: 1 }, { doctorId: 1 }], unique: [{ keys: { planNo: 1 } }] });
 
 export const TreatmentSession = clinic('TreatmentSession', {
@@ -125,7 +126,7 @@ export const Invoice = clinic('Invoice', {
   invoiceNo: { type: String, required: true }, patientId: ref('Patient', true), planId: ref('TreatmentPlan'), appointmentId: ref('Appointment'), date: { type: Date, default: Date.now }, dueDate: Date,
   items: [{ _id: false, description: { type: String, required: true }, treatmentId: ref('Treatment'), packageId: ref('TreatmentPackage'), quantity: { type: Number, default: 1, min: 1 }, unitPrice: money, discount: money, taxPercent: { type: Number, default: 0 }, tax: money, total: money }],
   subtotal: money, discount: money, tax: money, total: money, paid: money, refunded: money,
-  status: { type: String, enum: ['Unpaid', 'Partially Paid', 'Paid', 'Refunded', 'Cancelled'], default: 'Unpaid' }, notes: String, createdBy: String, cancelReason: String,
+  status: { type: String, enum: ['Unpaid', 'Partially Paid', 'Paid', 'Refunded', 'Cancelled'], default: 'Unpaid' }, notes: String, createdBy: String, cancelReason: String, tracked: Boolean,
 }, { indexes: [{ patientId: 1 }, { status: 1, date: -1 }, { date: -1 }], unique: [{ keys: { invoiceNo: 1 } }] });
 
 export const PAYMENT_METHODS = ['Cash', 'UPI', 'Card', 'Online', 'Bank Transfer'];
