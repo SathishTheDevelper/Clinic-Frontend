@@ -1,0 +1,1 @@
+import"./Panel-Bz-TESpi.js";import{m as e}from"./format-_d2zXFqD.js";var t=()=>e(`/reports/dashboard`).data||{};export{t};

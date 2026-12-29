@@ -1,1 +1,0 @@
-import"./Panel-rhyZO14D.js";import{m as e}from"./format-gFQD5NRn.js";var t=()=>e(`/reports/dashboard`).data||{};export{t};

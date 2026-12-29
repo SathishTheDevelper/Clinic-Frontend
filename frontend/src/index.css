@@ -38,17 +38,21 @@
 @keyframes glide { from { transform: translate(38vw, 60px) rotate(26deg); opacity: 0; } to { transform: rotate(12deg); } } .glide { animation: glide 1.5s cubic-bezier(.2,.8,.2,1) both; }
 [data-theme="butterfly"] h2 { font-weight: 500; }
 @keyframes rise { from { transform: translateY(112%) rotate(4deg); } } .rise { animation: rise .95s cubic-bezier(.16,.9,.2,1) both; transform-origin: 0 100%; }
-:is([data-theme="compass"], [data-theme="silk"]) :is(h1, h2) { font-weight: 400; }
+:is([data-theme="compass"], [data-theme="silk"], [data-theme="strands"]) :is(h1, h2) { font-weight: 400; }
+/* Strands design: the ground changes with the word, and the text colours change with the ground. */
+.strands-stage { background: #fff; transition: background-color .8s ease; } .strands-stage[data-word="skin"] { background: #fbeaf6; } .strands-stage[data-word="hair"] { background: #2d0c33; } .strands-stage[data-word="nail"] { background: #eee5f8; } .strands-stage[data-word="laser"] { background: #1a0b2e; }
+.strands-stage.is-dark { --head: #fff; --ink: #fbeefa; --body: #e6cfe6; --edge: rgb(255 255 255 / .26); } .strands-stage.is-dark :focus-visible { outline-color: #fff; }
+.locks path { stroke-dasharray: 1 1; animation: lock 2.2s cubic-bezier(.3,.6,.2,1) both; } @keyframes lock { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 /* The compass scale under the services: degree marks that slide with the names. */
 .bearing { mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); } .bearing > div { background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 12px) 0 0 / 100% 9px repeat-x; }
 /* Scroll-driven motion. Browsers without it show everything in its final place. */
 @supports (animation-timeline: view()) { @media (prefers-reduced-motion: no-preference) {
-  :is([data-theme="compass"], [data-theme="layers"], [data-theme="silk"], [data-theme="butterfly"]) .io { animation: io linear both; animation-timeline: view(); animation-range: entry 0% entry 70%; } @keyframes io { from { opacity: 0; transform: translateY(64px); } }
+  :is([data-theme="compass"], [data-theme="layers"], [data-theme="silk"], [data-theme="butterfly"], [data-theme="strands"]) .io { animation: io linear both; animation-timeline: view(); animation-range: entry 0% entry 70%; } @keyframes io { from { opacity: 0; transform: translateY(64px); } }
   .turn { animation: turn linear both; animation-timeline: view(); } @keyframes turn { from { rotate: -110deg; } to { rotate: 70deg; } }
   .slide-l { animation: slide-l linear both; animation-timeline: view(); } @keyframes slide-l { from { transform: translateX(4vw); } to { transform: translateX(-46vw); } }
   .slide-r { animation: slide-r linear both; animation-timeline: view(); } @keyframes slide-r { from { transform: translateX(-52vw); } to { transform: translateX(-4vw); } }
   .unfold { animation: unfold linear both; animation-timeline: view(); animation-range: entry 0% entry 85%; } @keyframes unfold { from { clip-path: inset(12% 14% 0 14%); } to { clip-path: inset(0); } }
-  :is([data-theme="compass"], [data-theme="layers"], [data-theme="silk"], [data-theme="butterfly"]) .trail::after { content: ""; position: absolute; inset: auto 0 -1px; height: 2px; background: var(--a); transform-origin: 0 50%; animation: trail linear both; animation-timeline: scroll(root); } @keyframes trail { from { transform: scaleX(0); } }
+  :is([data-theme="compass"], [data-theme="layers"], [data-theme="silk"], [data-theme="butterfly"], [data-theme="strands"]) .trail::after { content: ""; position: absolute; inset: auto 0 -1px; height: 2px; background: var(--a); transform-origin: 0 50%; animation: trail linear both; animation-timeline: scroll(root); } @keyframes trail { from { transform: scaleX(0); } }
 } }
 ::view-transition-old(root) { animation-duration: .5s; } ::view-transition-new(root) { animation: open-up .7s cubic-bezier(.7,0,.2,1) both; mix-blend-mode: normal; } @keyframes open-up { from { clip-path: circle(0 at 50% 97%); } to { clip-path: circle(140% at 50% 97%); } }
 /* A quick answer never flashes a loading box: it appears only after a short wait. */

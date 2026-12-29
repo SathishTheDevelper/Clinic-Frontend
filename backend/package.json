@@ -17,7 +17,8 @@
     "jobs": "node scripts/run-jobs.js",
     "demo": "node scripts/demo.js",
     "demo:skin-atlas": "node scripts/skin-atlas.js",
-    "demo:avira": "node scripts/avira.js"
+    "demo:avira": "node scripts/avira.js",
+    "demo:aramm": "node scripts/aramm.js"
   },
   "dependencies": {
     "@google-cloud/storage": "^9.1.0",
