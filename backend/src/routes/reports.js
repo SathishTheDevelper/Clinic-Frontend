@@ -54,24 +54,30 @@ reports.get('/dashboard', async (req, res) => {
   const sumAmt = async (M, k, m) => (await M.aggregate([{ $match: { [k]: m, ...(M === Refund && { status: { $ne: 'Failed' } }) } }, { $group: { _id: null, n: { $sum: '$amount' } } }]))[0]?.n || 0;
   const jobs = [];
   if (has('appointments.read')) jobs.push((async () => {
-    const from = now.subtract(13, 'day').startOf('day');
-    const [list, pendingOnline, g] = await Promise.all([
+    const from = now.subtract(13, 'day').startOf('day'); const last = now.add(6, 'day').endOf('day').toDate(); const coming = { $in: ['Pending', 'Confirmed', 'Rescheduled'] };
+    const [list, pendingOnline, g, ahead, next, popular] = await Promise.all([
       Appointment.find({ start: today }).sort('start').populate([{ path: 'patientId', select: 'firstName lastName patientNo' }, { path: 'doctorId', select: 'name color' }, { path: 'treatmentId', select: 'name' }]).lean(),
       Appointment.countDocuments({ status: 'Pending', start: { $gte: now.toDate() } }),
       Appointment.aggregate([{ $match: { start: { $gte: from.toDate(), $lte: today.$lte }, status: { $nin: ['Cancelled', 'No Show'] } } }, { $group: { _id: byDay('start', tz), n: { $sum: 1 } } }]),
+      Appointment.aggregate([{ $match: { start: { $gte: today.$gte, $lte: last }, status: { $nin: ['Cancelled', 'No Show'] } } }, { $group: { _id: byDay('start', tz), n: { $sum: 1 } } }]),
+      Appointment.find({ start: { $gt: today.$lte }, status: coming }).sort('start').limit(5).populate([{ path: 'patientId', select: 'firstName lastName' }, { path: 'doctorId', select: 'name color' }, { path: 'treatmentId', select: 'name' }]).select('start end status type patientId doctorId treatmentId').lean(),
+      Appointment.aggregate([{ $match: { treatmentId: { $ne: null }, start: { $gte: now.subtract(29, 'day').startOf('day').toDate(), $lte: today.$lte }, status: { $nin: ['Cancelled', 'No Show'] } } }, { $group: { _id: '$treatmentId', n: { $sum: 1 } } }, { $sort: { n: -1, _id: 1 } }, { $limit: 5 }]),
     ]);
+    const titles = popular.length ? await Treatment.find({ _id: { $in: popular.map((x) => x._id) } }).select('name').lean() : [];
+    out.next = next; out.popular = popular.map((x) => ({ id: x._id, name: titles.find((t) => String(t._id) === String(x._id))?.name, visits: x.n })).filter((x) => x.name);
+    out.week = Array.from({ length: 7 }, (_x, i) => { const d = now.add(i, 'day').format('YYYY-MM-DD'); return { date: d, visits: ahead.find((x) => x._id === d)?.n || 0 }; });
     out.today = list.slice(0, 200); out.counts = { total: list.length, waiting: list.filter((a) => a.status === 'Checked In').length, completed: list.filter((a) => a.status === 'Completed').length, pendingOnline };
     out.trend = Array.from({ length: 14 }, (_x, i) => { const d = from.add(i, 'day'); return { day: d.format('DD MMM'), appointments: g.find((x) => x._id === d.format('YYYY-MM-DD'))?.n || 0 }; });
   })());
   if (has('patients.read')) jobs.push((async () => { const [total, added] = await Promise.all([Patient.countDocuments({ status: 'Active' }), Patient.countDocuments({ createdAt: month })]); out.patients = { total, month: added }; })());
   if (has('billing.read')) jobs.push((async () => {
-    const from = now.subtract(5, 'month').startOf('month');
-    const [payToday, refToday, payMonth, refMonth, due, g] = await Promise.all([
-      sumAmt(Payment, 'paidAt', today), sumAmt(Refund, 'refundedAt', today), sumAmt(Payment, 'paidAt', month), sumAmt(Refund, 'refundedAt', month),
+    const from = now.subtract(5, 'month').startOf('month'); const sameDays = { $gte: now.subtract(1, 'month').startOf('month').toDate(), $lte: now.subtract(1, 'month').toDate() }; // last month up to this day and time
+    const [payToday, refToday, payMonth, refMonth, payLast, refLast, due, g] = await Promise.all([
+      sumAmt(Payment, 'paidAt', today), sumAmt(Refund, 'refundedAt', today), sumAmt(Payment, 'paidAt', month), sumAmt(Refund, 'refundedAt', month), sumAmt(Payment, 'paidAt', sameDays), sumAmt(Refund, 'refundedAt', sameDays),
       Invoice.aggregate([{ $match: { status: { $in: OPEN } } }, { $group: { _id: null, n: { $sum: { $subtract: ['$total', '$paid'] } }, c: { $sum: 1 } } }]),
       Payment.aggregate([{ $match: { paidAt: { $gte: from.toDate() } } }, { $group: { _id: byDay('paidAt', tz, '%Y-%m'), n: { $sum: { $subtract: ['$amount', '$refunded'] } } } }]),
     ]);
-    out.money = { today: payToday - refToday, month: payMonth - refMonth, due: due[0]?.n || 0, dueCount: due[0]?.c || 0 };
+    out.money = { today: payToday - refToday, month: payMonth - refMonth, lastMonth: payLast - refLast, due: due[0]?.n || 0, dueCount: due[0]?.c || 0 };
     out.collection = Array.from({ length: 6 }, (_x, i) => { const d = from.add(i, 'month'); return { month: d.format('MMM'), amount: g.find((x) => x._id === d.format('YYYY-MM'))?.n || 0 }; });
   })());
   if (f('treatments') && (has('sessions.read') || has('sessions.assigned'))) jobs.push((async () => {

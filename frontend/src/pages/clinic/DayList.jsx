@@ -8,8 +8,8 @@ import { ErrorBox, Face, Nothing, Status } from '../../ui/basics';
 const ISO = 'YYYY-MM-DD';
 const monday = (d) => d.subtract((d.day() + 6) % 7, 'day').startOf('day');
 /** The calendar of a phone: seven days to tap, and the visits of the chosen day as a list with big rows. */
-export function DayList({ api: ref, doctors, treatments, filter, setFilter, onOpen, onBook }) {
-  const [day, setDay] = useState(() => dayjs().startOf('day')); const [more, setMore] = useState(false); const from = monday(day); const days = Array.from({ length: 7 }, (_, n) => from.add(n, 'day'));
+export function DayList({ api: ref, from: first, doctors, treatments, filter, setFilter, onOpen, onBook }) {
+  const [day, setDay] = useState(() => { const d = dayjs(first || undefined); return (d.isValid() ? d : dayjs()).startOf('day'); }); const [more, setMore] = useState(false); const from = monday(day); const days = Array.from({ length: 7 }, (_, n) => from.add(n, 'day'));
   const { data, loading, error, reload } = useFetch('/appointments', { ...filter, from: from.format(ISO), to: from.add(6, 'day').format(ISO), limit: 1000, sort: 'start' }); useImperativeHandle(ref, () => ({ reload }));
   const all = (data || []).filter((a) => a.status !== 'Cancelled'); const on = (d) => all.filter((a) => dayjs(a.start).isSame(d, 'day')); const list = on(day); const today = dayjs().isSame(day, 'day'); const used = Boolean(filter.doctorId || filter.treatmentId);
   const select = (key, words, items) => <Select allowClear placeholder={words} aria-label={words} className="w-full" value={filter[key]} onChange={(v) => setFilter({ ...filter, [key]: v })} options={items} />;
