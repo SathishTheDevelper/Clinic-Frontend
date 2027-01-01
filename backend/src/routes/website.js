@@ -15,7 +15,7 @@ import { book, freeSlots } from '../services/booking.js';
 import { confirmOnline, readPayToken, startOnline } from '../services/billing.js';
 import { slugify } from '../services/provision.js';
 import { checkout } from './billing.js';
-import { idParam } from './patients.js';
+import { idParam, samePhone } from './patients.js';
 
 const asset = (i) => (i ? `/api/v1/public/assets/${i}` : null);
 /* ---------- Website builder (clinic staff) ---------- */
@@ -83,7 +83,7 @@ publicSite.post('/book', publicFormLimit, (req, _res, next) => enterTenant(req.t
   await canBook(req); const b = req.body; const minutes = await minutesFor(b.treatmentId);
   if (!(await Doctor.exists({ _id: b.doctorId, active: true, showOnWebsite: true }))) throw notFound('Doctor not found');
   if (dayjs(b.start).diff(dayjs(), 'minute') < req.tenant.booking.minHoursBefore * 60 || dayjs(b.start).diff(dayjs(), 'day') > req.tenant.booking.maxDaysAhead) throw badRequest('Please choose another time');
-  const digits = b.phone.replace(/\D/g, '').slice(-10); const same = await Patient.find({ phone: new RegExp(`${digits.split('').join('\\D*')}$`), status: { $ne: 'Archived' } }).lean();
+  const same = (await samePhone(b.phone)).filter((p) => p.status !== 'Archived');
   let patient = same.find((p) => p.firstName.toLowerCase() === b.firstName.toLowerCase()); let isNew = false;
   if (!patient) { isNew = true; patient = await Patient.create({ firstName: b.firstName, lastName: b.lastName || '', phone: b.phone, email: b.email, source: 'Website', createdBy: 'Website', patientNo: await nextNumber(`${req.tenant._id}:patient`, 'PAT') }); }
   let a; try { a = await book(req.tenant, 'Website', { patientId: patient._id, doctorId: b.doctorId, treatmentId: b.treatmentId, start: b.start, minutes, note: b.note, source: 'Online', type: 'Consultation', status: req.tenant.booking.autoConfirm ? 'Confirmed' : 'Pending' }); } catch (e) { if (isNew) await Patient.deleteOne({ _id: patient._id }); throw e; }

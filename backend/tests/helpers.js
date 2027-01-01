@@ -3,7 +3,7 @@ import http from 'node:http';
 
 process.env.NODE_ENV = 'test';
 process.env.MONGODB_URI = process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27117/clinicos_test?replicaSet=clinicos';
-process.env.ROOT_DOMAIN = 'localhost'; process.env.RUN_WORKER = '0'; process.env.STORAGE_DRIVER = 'local'; process.env.LOCAL_STORAGE_DIR = './storage/test'; process.env.SMTP_HOST = '';
+process.env.ROOT_DOMAIN = 'localhost'; process.env.RUN_WORKER = '0'; process.env.STORAGE_DRIVER = 'local'; process.env.LOCAL_STORAGE_DIR = './storage/test'; process.env.SMTP_HOST = ''; process.env.TRUST_PROXY = '1';
 for (const k of ['JWT_ACCESS_SECRET', 'FILE_URL_SECRET', 'DATA_ENCRYPTION_KEY', 'JOBS_SECRET']) process.env[k] = crypto.randomBytes(32).toString('hex');
 process.env.RAZORPAY_KEY_ID = 'rzp_test_platform'; process.env.RAZORPAY_KEY_SECRET = 'platform-secret'; process.env.RAZORPAY_WEBHOOK_SECRET = 'platform-hook';
 
@@ -38,10 +38,12 @@ await PlatformUser.create({ name: 'Boss', email: 'boss@example.com', role: 'supe
 const server = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
 export const port = server.address().port;
 
+// The tests ask more often than one visitor may in a minute, so every 400 requests come from another address.
+let asked = 0; const visitor = () => { asked += 1; return `10.0.0.${1 + Math.floor(asked / 400)}`; };
 export function call(host, method, path, { body, token, cookie, headers = {}, raw } = {}) {
   return new Promise((resolve, reject) => {
     const data = raw ?? (body !== undefined ? JSON.stringify(body) : undefined);
-    const req = http.request({ host: '127.0.0.1', port, method, path: `/api/v1${path}`, headers: { host, ...(data !== undefined && { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data) }), ...(token && { authorization: `Bearer ${token}` }), ...(cookie && { cookie }), ...headers } }, (res) => {
+    const req = http.request({ host: '127.0.0.1', port, method, path: `/api/v1${path}`, headers: { host, 'x-forwarded-for': visitor(), ...(data !== undefined && { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data) }), ...(token && { authorization: `Bearer ${token}` }), ...(cookie && { cookie }), ...headers } }, (res) => {
       const parts = []; res.on('data', (d) => parts.push(d)); res.on('end', () => { const buf = Buffer.concat(parts); let json; try { json = JSON.parse(buf.toString()); } catch { /* file */ } resolve({ status: res.statusCode, json, data: json?.data, error: json?.error, meta: json?.meta, buf, headers: res.headers, cookie: res.headers['set-cookie']?.[0]?.split(';')[0] }); });
     });
     req.on('error', reject); if (data !== undefined) req.write(data); req.end();

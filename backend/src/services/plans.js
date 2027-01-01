@@ -39,6 +39,7 @@ async function startPlan(tenant, by, d, session) {
 export const cancelPlan = (id, status) => tx(async (session) => {
   const plan = await TreatmentPlan.findById(id).session(session); if (!plan) throw notFound('Plan not found');
   if (['Completed', 'Cancelled'].includes(plan.status)) throw conflict(`This plan is ${plan.status.toLowerCase()}`);
+  if (status === 'Active' && plan.expiresAt && plan.expiresAt <= new Date()) throw conflict('The last date of this plan is over. Extend the plan first.');
   plan.status = status; await plan.save({ session });
   if (status === 'Cancelled') {
     const open = await TreatmentSession.find({ planId: plan._id, status: { $in: OPEN } }).session(session);
@@ -50,6 +51,18 @@ export const cancelPlan = (id, status) => tx(async (session) => {
     }
   }
   return plan;
+});
+
+/** Give a plan a later last date. A plan that ran out can be used again. */
+export const extendPlan = (tenant, id, until) => tx(async (session) => {
+  const plan = await TreatmentPlan.findById(id).session(session); if (!plan) throw notFound('Plan not found');
+  if (['Completed', 'Cancelled'].includes(plan.status)) throw conflict(`This plan is ${plan.status.toLowerCase()}`);
+  const end = dayjs.tz(until, tenant.timezone).endOf('day'); const was = plan.expiresAt;
+  if (!end.isValid() || end.isBefore(dayjs())) throw badRequest('Choose a date from today onwards');
+  if (was && end.valueOf() <= was.getTime()) throw badRequest('Choose a date after the present last date');
+  if (end.diff(dayjs(), 'day') > 3650) throw badRequest('Choose a date within 10 years');
+  plan.expiresAt = end.toDate(); if (plan.status === 'Expired') plan.status = 'Active'; await plan.save({ session });
+  return { plan, was };
 });
 
 export async function moveStock({ itemId, type, quantity, note, sessionId, by }, session) {

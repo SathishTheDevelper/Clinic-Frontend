@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { audit } from '../lib/audit.js';
 import { dayjs } from '../lib/dates.js';
-import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
+import { AppError, badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { body, created, csv, escapeRegex, ok, paginate, str } from '../lib/http.js';
 import { prescriptionPdf } from '../lib/pdf.js';
 import { id, need, opt, optDate, optEmail, optId, optPhone, phone, z } from '../lib/schema.js';
@@ -21,6 +21,11 @@ const shape = {
   emergencyContact: z.object({ name: opt(80), phone: optPhone, relation: opt(40) }).optional(), allergies: opt(2000), medicalHistory: opt(5000), currentMedications: opt(2000), status: z.enum(['Active', 'Inactive']).optional(), source: opt(40),
 };
 const guard = (req, _res, next) => { if (CLINICAL.some((k) => req.body[k]) && !req.permissions.has('clinical.write')) throw forbidden('Only clinical staff can enter medical details'); if (req.body.dob > new Date()) throw badRequest('Date of birth is in the future'); next(); };
+/** Patients who have the same phone number, however it was typed (+91, spaces, a zero in front). */
+export async function samePhone(number) {
+  const digits = String(number || '').replace(/\D/g, '').slice(-10); if (digits.length < 7) return [];
+  return Patient.find({ phone: new RegExp(`${digits.split('').join('\\D*')}$`), firstName: { $ne: 'Erased' } }).sort('status firstName').limit(20).lean();
+}
 const get = async (pid) => { const p = await Patient.findById(pid).lean(); if (!p) throw notFound('Patient not found'); return p; };
 
 function filter(req) {
@@ -40,8 +45,11 @@ patients.get('/retention/due', can('patients.delete'), async (req, res) => {
   const before = dayjs().subtract(req.tenant.retention?.inactiveYears || 7, 'year').toDate(); const recent = await Appointment.find({ start: { $gte: before } }).distinct('patientId');
   ok(res, await Patient.find({ _id: { $nin: recent }, updatedAt: { $lt: before }, firstName: { $ne: 'Erased' } }).select('patientNo firstName lastName updatedAt').limit(200).lean());
 });
-patients.post('/', can('patients.write'), body(z.object({ ...shape, consent: z.boolean().optional() })), guard, async (req, res) => {
-  const { consent, ...d } = req.body; const p = await Patient.create({ ...d, patientNo: await nextNumber(`${req.tenant._id}:patient`, 'PAT'), createdBy: req.user.name });
+patients.get('/same-phone', can('patients.write'), async (req, res) => ok(res, (await samePhone(str(req.query.phone))).map(({ _id, firstName, lastName, patientNo, phone: number, dob, gender, status }) => ({ _id, firstName, lastName, patientNo, phone: number, dob, gender, status }))));
+patients.post('/', can('patients.write'), body(z.object({ ...shape, consent: z.boolean().optional(), checkPhone: z.boolean().optional() })), guard, async (req, res) => {
+  const { consent, checkPhone, ...d } = req.body; const same = checkPhone ? await samePhone(d.phone) : [];
+  if (same.length) throw new AppError(409, `This phone number is already saved for ${same[0].firstName} ${same[0].lastName || ''}`.trim(), 'SAME_PHONE');
+  const p = await Patient.create({ ...d, patientNo: await nextNumber(`${req.tenant._id}:patient`, 'PAT'), createdBy: req.user.name });
   if (consent) await PatientConsent.create({ patientId: p._id, type: 'Data Processing', given: true, method: 'Signed Form', recordedBy: req.user.name });
   await audit(req, 'patient.create', { entity: 'Patient', id: p._id, patientId: p._id, summary: 'Patient added' }); created(res, clean(req, p.toObject()));
 });

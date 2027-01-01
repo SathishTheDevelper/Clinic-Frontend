@@ -130,6 +130,28 @@ test('GFC package: 6 sessions made, 2 completed, 4 remaining, stock used, therap
   S.gfcInvoice = full.invoiceId._id;
 });
 
+test('leave: visits already booked are shown before the leave is saved', async () => {
+  const d = await doctor(a, 'Dr Away'); const day = nextDay(10); const text = day.format('YYYY-MM-DD'); const weekly = [{ day: day.day(), start: '10:00', end: '12:00' }]; is(await a.put(`/doctors/${d._id}/schedule`, { slotMinutes: 30, weekly, leaves: [] }), 200);
+  const v = is(await a.post('/appointments', { patientId: S.pa._id, doctorId: d._id, start: day.toISOString(), minutes: 30 }), 201).data; const body = { slotMinutes: 30, weekly, leaves: [{ from: text, to: text }] }; const list = () => a.get(`/doctors/${d._id}/leave-visits?days=${text}~${text}`);
+  const seen = is(await list(), 200).data; assert.equal(seen.count, 1); assert.equal(seen.visits[0].patientId.firstName, 'Asha'); const before = day.subtract(1, 'day').format('YYYY-MM-DD'); assert.equal((await a.get(`/doctors/${d._id}/leave-visits?days=${before}~${before}`)).data.count, 0); assert.equal((await b.get(`/doctors/${d._id}/leave-visits?days=${text}~${text}`)).data.count, 0); is(await S.rec.get(`/doctors/${d._id}/leave-visits?days=${text}~${text}`), 403);
+  assert.equal(is(await a.put(`/doctors/${d._id}/schedule`, { ...body, checkVisits: true }), 409).error.code, 'LEAVE_HAS_VISITS'); assert.equal((await a.get(`/doctors/${d._id}`)).data.schedule.leaves.length, 0); is(await a.put(`/doctors/${d._id}/schedule`, body), 200); assert.equal((await a.get(`/appointments/${v._id}`)).data.status, 'Confirmed');
+  is(await a.post(`/appointments/${v._id}/status`, { status: 'Cancelled', note: 'Doctor on leave' }), 200); assert.equal((await list()).data.count, 0); is(await a.put(`/doctors/${d._id}/schedule`, { ...body, checkVisits: true }), 200);
+});
+
+test('patients: a phone number that is already saved is found, family members can still be added', async () => {
+  const p = is(await a.post('/patients', { firstName: 'Meena', phone: '+91 91234 50001', checkPhone: true }), 201).data; const twice = is(await S.rec.post('/patients', { firstName: 'Meena', phone: '091234-50001', checkPhone: true }), 409); assert.equal(twice.error.code, 'SAME_PHONE'); assert.match(twice.error.message, /Meena/);
+  const same = is(await S.rec.get('/patients/same-phone?phone=9123450001'), 200).data; assert.deepEqual(same.map((x) => x._id), [p._id]); assert.equal(same[0].medicalHistory, undefined); assert.equal((await b.get('/patients/same-phone?phone=9123450001')).data.length, 0); assert.equal((await a.get('/patients/same-phone?phone=12')).data.length, 0); is(await S.ther.get('/patients/same-phone?phone=9123450001'), 403);
+  is(await a.post('/patients', { firstName: 'Ravi', phone: '9123450001' }), 201); assert.equal((await a.get('/patients/same-phone?phone=9123450001')).data.length, 2);
+});
+
+test('a package that ran out can be extended, and its sessions work again', async () => {
+  const t = (await a.get('/treatments?q=Acne')).data[0]; const p = is(await a.post('/treatment-plans', { patientId: S.pa._id, treatmentId: t._id, totalSessions: 2 }), 201).data; const past = dayjs().subtract(2, 'day').toDate(); await runAsTenant(a.id, () => M.TreatmentPlan.updateOne({ _id: p._id }, { expiresAt: past })); await runJobs();
+  const plan = async () => (await a.get(`/treatment-plans/${p._id}`)).data; const s = (await plan()).sessions[0]; assert.equal((await plan()).status, 'Expired'); is(await a.post(`/treatment-sessions/${s._id}/complete`, {}), 409); is(await a.post(`/treatment-plans/${p._id}/status`, { status: 'Active' }), 409);
+  const day = (n) => dayjs().tz('Asia/Kolkata').add(n, 'day').format('YYYY-MM-DD'); const extend = (c, until, reason = 'Travel') => c.post(`/treatment-plans/${p._id}/extend`, { until, reason }); is(await extend(a, day(-1)), 400); is(await extend(a, day(30), ''), 400); is(await extend(a, day(5000)), 400); is(await extend(S.rec, day(30)), 403); is(await extend(b, day(30)), 404);
+  is(await extend(a, day(30)), 200); is(await extend(a, day(20)), 400); const now = await plan(); assert.equal(now.status, 'Active'); assert.equal(dayjs(now.expiresAt).tz('Asia/Kolkata').format('YYYY-MM-DD HH:mm'), `${day(30)} 23:59`); await runJobs(); assert.equal((await plan()).status, 'Active');
+  is(await a.post(`/treatment-sessions/${s._id}/complete`, {}), 200); assert.ok((await a.get(`/patients/${S.pa._id}/timeline`)).data.some((x) => x.action === 'plan.extend' && /Travel/.test(x.summary))); is(await a.post(`/treatment-plans/${p._id}/status`, { status: 'Cancelled' }), 200); is(await extend(a, day(60)), 409);
+});
+
 test('a treatment that is booked or billed is counted in a plan, and never twice', async () => {
   const gfc = (await a.get('/treatments?q=GFC')).data[0]; const talk = (await a.get('/treatments?q=Hair%20Consultation')).data[0]; const pkg = (await a.get('/packages?q=GFC')).data[0]; let m = 0;
   const mine = async (p) => (await a.get(`/treatment-plans?patientId=${p._id}&kind=hair`)).data; const at = () => nextDay(9).add(4, 'week').add(m++, 'day').toISOString();

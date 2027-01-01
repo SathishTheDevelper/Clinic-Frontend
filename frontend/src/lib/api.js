@@ -19,6 +19,8 @@ export const clinicUrl = (slug, path = '') => {
   if (PATH_CLINICS) return `${window.location.protocol}//${ROOT}${port}/${slug}${path}`;
   return `${window.location.protocol}//${slug}.${ROOT}${port}${path}`;
 };
+/** Staff login page of the clinic that is open now. On Cloud Run this is /clinic-name/admin, not /admin. */
+export const clinicLoginUrl = () => (CLINIC_SLUG ? clinicUrl(CLINIC_SLUG, '/admin') : `${window.location.origin}/admin`);
 export const siteHref = (path = '/') => (PATH_CLINICS && CLINIC_SLUG ? `/${CLINIC_SLUG}${path === '/' ? '' : path}` : path);
 
 const base = `${import.meta.env.VITE_API_URL || ''}/api/v1`;

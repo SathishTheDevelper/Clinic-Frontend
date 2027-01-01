@@ -13,7 +13,7 @@ import { useCan, useMe } from '../../lib/store';
 import { DataTable } from '../../ui/DataTable';
 import { FormDrawer, pick } from '../../ui/Form';
 import { PageHeader, Person, Row, Status } from '../../ui/basics';
-import { patientFields } from './people';
+import { PatientDrawer } from './PatientDrawer';
 import { CompleteDrawer } from './CompleteDrawer';
 import { DayList } from './DayList';
 import { useToday } from './useToday';
@@ -35,7 +35,7 @@ export function BookDrawer({ open, onClose, onDone, seed = {}, move }) {
     { note: (v) => <Slots doctorId={v.doctorId} day={v.start} minutes={v.minutes || 30} onPick={(d) => set.current('start', d, { shouldValidate: true })} /> }, { key: 'note', label: 'Note', type: 'textarea', rows: 2 }, { key: 'outsideHours', type: 'check', label: 'Allow a time outside the doctor’s working hours' }];
   const initial = move ? { doctorId: move.doctorId?._id, minutes: dayjs(move.end).diff(move.start, 'minute'), start: move.start, roomId: move.roomId } : { patientId: added?._id || seed.patient?._id, doctorId: seed.doctor?._id || me.user.doctorId, start: seed.start, minutes: seed.minutes };
   return <><FormDrawer key={added?._id} open={open} title={move ? `Move ${move.appointmentNo}` : seed.title || 'Book appointment'} fields={fields} initial={initial} setRef={set} onClose={onClose} okText={move ? 'Move appointment' : 'Book appointment'} onSubmit={async (v) => { if (move) await api.post(`/appointments/${move._id}/reschedule`, v); else await api.post('/appointments', { ...v, ...(seed.sessionId && { sessionId: seed.sessionId }), ...(seed.followUpId && { followUpId: seed.followUpId, source: 'Follow-up' }) }); onDone?.(); onClose(); }} />
-    <FormDrawer open={newPatient} title="Add patient" fields={patientFields(can, true)} onClose={() => setNew(false)} okText="Add and continue" onSubmit={async (v) => { setAdded(await api.post('/patients', v)); setNew(false); }} /></>;
+    <PatientDrawer open={newPatient} onClose={() => setNew(false)} okText="Add and continue" useText="Use this patient" onAdded={(p) => { setAdded(p); setNew(false); }} onUse={(p) => { setAdded(p); setNew(false); }} /></>;
 }
 function Detail({ id, onClose, onChange, onMove }) {
   const { data: a, reload, error } = useFetch(id ? `/appointments/${id}` : null); const can = useCan(); const me = useMe(); const { run, busy } = useAction(); const [why, setWhy] = useState(null); const [done, setDone] = useState(null);

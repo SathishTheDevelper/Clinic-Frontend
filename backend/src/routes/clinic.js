@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { audit } from '../lib/audit.js';
 import { encrypt, temporaryPassword } from '../lib/crypto.js';
 import { dayjs, range } from '../lib/dates.js';
-import { badRequest, conflict, forbidden, notFound, paymentRequired } from '../lib/errors.js';
+import { AppError, badRequest, conflict, forbidden, notFound, paymentRequired } from '../lib/errors.js';
 import { body, created, escapeRegex, ok, paginate, str } from '../lib/http.js';
 import { ALL_PERMISSIONS, PERMISSIONS } from '../lib/permissions.js';
 import { colour, email, id, need, opt, optDate, optEmail, optId, optPhone, paise, percent, phone, text, z } from '../lib/schema.js';
@@ -11,8 +11,8 @@ import { revokeUser } from '../lib/tokens.js';
 import { can, feature } from '../middleware/index.js';
 import { Appointment, ClinicAuditLog, ClinicUser, Doctor, DoctorSchedule, FollowUp, InventoryItem, Notification, NotificationTemplate, Patient, Role, Treatment, TreatmentCategory, TreatmentPackage, TreatmentPlan, TreatmentSession, Expense, StockMovement } from '../models/clinic.js';
 import { Domain, Tenant } from '../models/platform.js';
-import { NEXT_STATUS, book, changeStatus, freeSlots, reschedule } from '../services/booking.js';
-import { addMissing, missingPlans, cancelPlan, completeSession, createPlan, moveStock } from '../services/plans.js';
+import { NEXT_STATUS, book, changeStatus, freeSlots, reschedule, visitsOnLeave } from '../services/booking.js';
+import { addMissing, missingPlans, cancelPlan, completeSession, createPlan, extendPlan, moveStock } from '../services/plans.js';
 import { TRIGGERS } from '../services/notify.js';
 import { hashPassword, slugify } from '../services/provision.js';
 import { tx } from '../lib/tx.js';
@@ -37,8 +37,15 @@ doctors.post('/', can('doctors.write'), body(z.object(doctorShape)), async (req,
 doctors.get('/:id', can('doctors.read'), async (req, res) => { const d = await Doctor.findById(req.params.id).lean(); if (!d) throw notFound(); ok(res, { ...d, schedule: await DoctorSchedule.findOne({ doctorId: d._id }).lean() }); });
 doctors.patch('/:id', can('doctors.write'), body(z.object(doctorShape).partial()), async (req, res) => { const d = await Doctor.findById(req.params.id); if (!d) throw notFound(); if (req.body.active && !d.active) await roomForDoctor(req, d._id); d.set(req.body); await d.save(); await audit(req, 'doctor.update', { entity: 'Doctor', id: d._id, summary: `Doctor ${d.name} updated` }); ok(res, d); });
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5][05]$/, 'Use a time like 10:00, in 5-minute steps');
-doctors.put('/:id/schedule', can('doctors.write'), body(z.object({ slotMinutes: z.number().int().min(5).max(240).multipleOf(5), weekly: z.array(z.object({ day: z.number().int().min(0).max(6), start: hhmm, end: hhmm }).refine((w) => w.start < w.end, 'End time must be after start time')).max(28), leaves: z.array(z.object({ from: z.coerce.date(), to: z.coerce.date(), reason: opt(150) }).refine((l) => l.from <= l.to, 'Leave end must be after start')).max(100) })), async (req, res) => {
-  if (!(await Doctor.exists({ _id: req.params.id }))) throw notFound(); const s = await DoctorSchedule.findOneAndUpdate({ doctorId: req.params.id }, { $set: req.body }, { upsert: true, returnDocument: 'after' }); await audit(req, 'doctor.schedule', { entity: 'Doctor', id: req.params.id, summary: 'Doctor timings changed' }); ok(res, s);
+doctors.put('/:id/schedule', can('doctors.write'), body(z.object({ slotMinutes: z.number().int().min(5).max(240).multipleOf(5), weekly: z.array(z.object({ day: z.number().int().min(0).max(6), start: hhmm, end: hhmm }).refine((w) => w.start < w.end, 'End time must be after start time')).max(28), leaves: z.array(z.object({ from: z.coerce.date(), to: z.coerce.date(), reason: opt(150) }).refine((l) => l.from <= l.to, 'Leave end must be after start')).max(100), checkVisits: z.boolean().optional() })), async (req, res) => {
+  if (!(await Doctor.exists({ _id: req.params.id }))) throw notFound(); const { checkVisits, ...times } = req.body;
+  const n = checkVisits ? (await visitsOnLeave(req.tenant, req.params.id, times.leaves)).length : 0; if (n) throw new AppError(409, `${n} ${n === 1 ? 'patient is' : 'patients are'} already booked on the leave days`, 'LEAVE_HAS_VISITS');
+  const s = await DoctorSchedule.findOneAndUpdate({ doctorId: req.params.id }, { $set: times }, { upsert: true, returnDocument: 'after' }); await audit(req, 'doctor.schedule', { entity: 'Doctor', id: req.params.id, summary: 'Doctor timings changed' }); ok(res, s);
+});
+/** `days` holds the leave days as 2026-01-05~2026-01-07, with commas between them. */
+doctors.get('/:id/leave-visits', can('doctors.write'), async (req, res) => {
+  const leaves = str(req.query.days).split(',').slice(0, 100).map((d) => /^(\d{4}-\d{2}-\d{2})~(\d{4}-\d{2}-\d{2})$/.exec(d)).filter((m) => m && dayjs(m[1]).isValid() && dayjs(m[2]).isValid()).map((m) => ({ from: dayjs.tz(m[1], req.tenant.timezone), to: dayjs.tz(m[2], req.tenant.timezone) }));
+  const list = await visitsOnLeave(req.tenant, req.params.id, leaves); ok(res, { count: list.length, visits: req.permissions.has('appointments.read') ? list : [] });
 });
 doctors.get('/:id/slots', can('appointments.read'), async (req, res) => ok(res, await freeSlots(req.tenant, req.params.id, str(req.query.date), Math.min(480, Math.max(5, Number(req.query.minutes) || 30)))));
 
@@ -109,6 +116,10 @@ plans.patch('/:id', can('clinical.write'), body(z.object({ assessment, diagnosis
   if (Object.keys(who).length) await TreatmentSession.updateMany({ planId: p._id, status: 'Not Scheduled' }, who); await audit(req, 'plan.update', { entity: 'TreatmentPlan', id: p._id, patientId: p.patientId, summary: `Treatment plan ${p.planNo} updated`, clinical: true }); ok(res, p);
 });
 plans.post('/:id/status', can('plans.write'), body(z.object({ status: z.enum(['Active', 'On Hold', 'Cancelled']) })), async (req, res) => { const p = await cancelPlan(req.params.id, req.body.status); await audit(req, 'plan.status', { entity: 'TreatmentPlan', id: p._id, patientId: p.patientId, summary: `Treatment plan ${p.planNo}: ${p.status}` }); ok(res, p); });
+plans.post('/:id/extend', can('plans.write'), body(z.object({ until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a date'), reason: need(300) })), async (req, res) => {
+  const { plan, was } = await extendPlan(req.tenant, req.params.id, req.body.until); const text = (d) => (d ? dayjs(d).tz(req.tenant.timezone).format('DD MMM YYYY') : 'no end date');
+  await audit(req, 'plan.extend', { entity: 'TreatmentPlan', id: plan._id, patientId: plan.patientId, summary: `Treatment plan ${plan.planNo}: valid until ${text(plan.expiresAt)} (was ${text(was)}). ${req.body.reason}` }); ok(res, plan);
+});
 
 export const sessions = router(); sessions.use(feature('treatments'));
 const own = (req, perm) => (req.permissions.has(perm) ? {} : { therapistId: req.user._id }); // a therapist sees only sessions given to them

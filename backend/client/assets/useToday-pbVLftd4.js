@@ -1,0 +1,1 @@
+import"./Panel-DgAm4Kax.js";import{m as e}from"./format-BLERL45I.js";var t=()=>e(`/reports/dashboard`).data||{};export{t};

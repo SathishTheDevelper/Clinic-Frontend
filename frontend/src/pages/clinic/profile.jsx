@@ -13,7 +13,7 @@ import { Card, ErrorBox, Face, Grid, Loading, Nothing, PageHeader, Row, Stat, St
 import { BookDrawer } from './appointments';
 import { Compare, FollowUps, NoteForm, NoteList, Prescriptions, Records } from './care';
 import { InvoiceTable, NewInvoice, PaymentTable, TakePayment } from './money';
-import { patientFields } from './people';
+import { patientFields } from './PatientDrawer';
 import { NewPlan, PlanTable, SessionTable } from './treat';
 
 const CONSENTS = ['Data Processing', 'Treatment', 'Photography', 'Marketing Use of Photos', 'WhatsApp and Email Messages'];

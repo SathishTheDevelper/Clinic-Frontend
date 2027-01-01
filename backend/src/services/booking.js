@@ -24,6 +24,14 @@ export async function doctorHours(doctorId, day, tz) {
   return { slotMinutes: s.slotMinutes, configured: true, leave, windows: leave ? [] : s.weekly.filter((w) => w.day === day.day()).map((w) => ({ from: toMin(w.start), to: toMin(w.end) })) };
 }
 
+/** Visits still open on a doctor's leave days. A visit that has started or is in the past is left out. */
+export async function visitsOnLeave(tenant, doctorId, leaves) {
+  const day = (v) => dayjs(v).tz(tenant.timezone);
+  const $or = leaves.map((l) => ({ start: { $gte: day(l.from).startOf('day').toDate(), $lte: day(l.to || l.from).endOf('day').toDate() } }));
+  if (!$or.length) return [];
+  return Appointment.find({ doctorId, status: { $in: MOVABLE }, start: { $gte: new Date() }, $or }).sort('start').limit(200).populate([{ path: 'patientId', select: 'firstName lastName patientNo phone' }, { path: 'doctorId', select: 'name color' }, { path: 'treatmentId', select: 'name' }]).lean();
+}
+
 async function checkHours(tenant, doctorId, start, end) {
   const d = dayjs(start).tz(tenant.timezone);
   const h = await doctorHours(doctorId, d, tenant.timezone);
