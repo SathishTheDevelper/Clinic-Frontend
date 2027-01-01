@@ -1,0 +1,34 @@
+@import "@fontsource-variable/plus-jakarta-sans";
+@import "tailwindcss";
+
+/* Same colours and font as the ClinicOS app. Sun is the colour of "now" on the app dashboard. */
+@theme {
+  --font-sans: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+  --color-navy: #033956; --color-navy-deep: #022a40;
+  --color-teal: #16a6a0; --color-teal-ink: #0a736f; --color-teal-soft: #e2f4f3;
+  --color-sun: #ffc861; --color-sun-ink: #7d4c00;
+  --color-canvas: #f3f6f8; --color-line: #dbe4ea; --color-ink: #14242f; --color-body: #3d4f5b; --color-muted: #51636f;
+}
+@layer base {
+  html { scroll-behavior: smooth; scroll-padding-top: 88px; }
+  body { background: #fff; color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { text-wrap: balance; } button { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--color-sun); outline-offset: 3px; }
+  summary::-webkit-details-marker { display: none; }
+}
+@layer components {
+  .wrap { width: 100%; max-width: 1240px; margin-inline: auto; padding-inline: clamp(20px, 4vw, 40px); }
+  .h2 { font-size: clamp(1.9rem, 3.8vw, 3rem); line-height: 1.08; font-weight: 700; letter-spacing: -.03em; color: var(--color-navy); }
+  .lead { font-size: 1.125rem; line-height: 1.65; color: var(--color-body); max-width: 58ch; }
+  .btn { display: inline-flex; min-height: 52px; align-items: center; justify-content: center; gap: .5rem; border-radius: 999px; padding-inline: 1.6rem; font-weight: 700; white-space: nowrap; transition: background-color .15s, color .15s; }
+  .shot { display: block; width: 100%; height: auto; border-radius: 16px; border: 1px solid rgb(3 57 86 / .12); box-shadow: 0 30px 60px -36px rgb(3 57 86 / .5); background: #fff; }
+  .field { width: 100%; min-height: 52px; border-radius: 12px; border: 1px solid #8fa3b0; background: #fff; padding: .7rem 1rem; color: var(--color-ink); }
+  .field:user-invalid { border-color: #b5362a; }
+}
+/* The sky of the app dashboard: deep at the top, light at the horizon. */
+.sky { background: linear-gradient(180deg, #033956 0%, #06565f 46%, #1f8f89 78%, #7cc9c0 100%); }
+/* One clinic day: morning white, warm noon, then evening. */
+.daylight { background: linear-gradient(180deg, #fff 0%, #fffaf0 30%, #fff3e0 62%, #e9edf7 100%); }
+.sun { offset-path: path("M40 330 Q620 -150 1200 330"); offset-rotate: 0deg; offset-distance: 21%; animation: sunrise 2.2s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes sunrise { from { offset-distance: 2%; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation: none !important; transition: none !important; } }

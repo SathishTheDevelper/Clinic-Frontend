@@ -1,0 +1,4 @@
+# For a separate Netlify site. Set "Base directory" to website in Netlify.
+[build]
+  command = "npm run build"
+  publish = "dist"

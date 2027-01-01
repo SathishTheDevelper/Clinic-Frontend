@@ -1,0 +1,28 @@
+{
+  "name": "clinicos-website",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5400 --strictPort",
+    "build": "vite build && vite build --ssr src/server.jsx --outDir dist-ssr && node prerender.js",
+    "lint": "eslint src",
+    "preview": "vite preview --port 5400 --strictPort"
+  },
+  "dependencies": {
+    "@fontsource-variable/plus-jakarta-sans": "^6.0.0",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^6.4.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.1",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.6"
+  }
+}

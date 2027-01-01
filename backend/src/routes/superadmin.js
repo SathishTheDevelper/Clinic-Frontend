@@ -68,10 +68,20 @@ superadmin.post('/clinics', pcan('clinics.write'), body(z.object({ ...clinicShap
 });
 superadmin.get('/clinics/:id', pcan('clinics.read'), async (req, res) => {
   const t = await Tenant.findById(req.params.id).lean(); if (!t) throw notFound('Clinic not found');
-  const [sub, domains, invoices, usage] = await Promise.all([Subscription.findOne({ tenantId: t._id }).populate('planId nextPlanId').lean(), Domain.find({ tenantId: t._id }).lean(), PlatformInvoice.find({ tenantId: t._id }).sort('-createdAt').limit(20).lean(),
-    // Only counts. The platform owner never sees patient details.
-    runAsTenant(t._id, async () => ({ patients: await Patient.countDocuments(), appointments: await Appointment.countDocuments(), doctors: await Doctor.countDocuments({ active: true }), staff: await ClinicUser.countDocuments({ active: true }), lastLogin: (await ClinicUser.findOne({ lastLoginAt: { $ne: null } }).sort('-lastLoginAt').lean())?.lastLoginAt }))]);
-  ok(res, { clinic: t, subscription: sub, features: entitlements(t, sub?.planId), domains, invoices, usage });
+  const [sub, domains, invoices, inside] = await Promise.all([Subscription.findOne({ tenantId: t._id }).populate('planId nextPlanId').lean(), Domain.find({ tenantId: t._id }).lean(), PlatformInvoice.find({ tenantId: t._id }).sort('-createdAt').limit(20).lean(),
+    // Counts and login emails. The platform owner never sees patient details or passwords.
+    runAsTenant(t._id, async () => {
+      const [patients, appointments, doctors, staff, last, users] = await Promise.all([
+        Patient.countDocuments(), Appointment.countDocuments(), Doctor.countDocuments({ active: true }), ClinicUser.countDocuments({ active: true }),
+        ClinicUser.findOne({ lastLoginAt: { $ne: null } }).sort('-lastLoginAt').lean(),
+        ClinicUser.find().populate('roleId', 'name key').sort('createdAt').select('name email roleId active lastLoginAt mustChangePassword').lean(),
+      ]);
+      return {
+        usage: { patients, appointments, doctors, staff, lastLogin: last?.lastLoginAt },
+        logins: users.map((u) => ({ _id: u._id, name: u.name, email: u.email, role: u.roleId?.name, roleKey: u.roleId?.key, active: u.active, lastLoginAt: u.lastLoginAt, mustChangePassword: u.mustChangePassword })),
+      };
+    })]);
+  ok(res, { clinic: t, subscription: sub, features: entitlements(t, sub?.planId), domains, invoices, usage: inside.usage, logins: inside.logins });
 });
 superadmin.patch('/clinics/:id', pcan('clinics.write'), body(z.object({ ...clinicShape, owner: z.object({ name: need(100), phone, email }) }).partial()), async (req, res) => {
   const t = await Tenant.findByIdAndUpdate(req.params.id, { $set: req.body }, { returnDocument: 'after', runValidators: true }).lean(); if (!t) throw notFound('Clinic not found');
